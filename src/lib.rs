@@ -77,55 +77,51 @@ impl<I: Iterator<Item = u32>> Iterator for Ranges<I> {
 mod tests {
     use super::*;
 
-    fn to_ranges(numbers: Vec<u32>) -> Ranges<std::vec::IntoIter<u32>> {
-        Ranges::new(numbers.into_iter())
-    }
-
     #[test]
     fn test_ranges_empty() {
-        let ranges: Vec<_> = to_ranges(vec![]).collect();
+        let ranges: Vec<_> = Ranges::new(vec![]).collect();
         assert_eq!(ranges, vec![]);
     }
 
     #[test]
     fn test_ranges_single_number() {
-        let ranges: Vec<_> = to_ranges(vec![5]).collect();
+        let ranges: Vec<_> = Ranges::new(vec![5]).collect();
         assert_eq!(ranges, vec![5..=5]);
     }
 
     #[test]
     fn test_ranges_consecutive_numbers() {
-        let ranges: Vec<_> = to_ranges(vec![1, 2, 3, 4, 5]).collect();
+        let ranges: Vec<_> = Ranges::new(vec![1, 2, 3, 4, 5]).collect();
         assert_eq!(ranges, vec![1..=5]);
     }
 
     #[test]
     fn test_ranges_all_separate() {
-        let ranges: Vec<_> = to_ranges(vec![1, 3, 5, 7, 9]).collect();
+        let ranges: Vec<_> = Ranges::new(vec![1, 3, 5, 7, 9]).collect();
         assert_eq!(ranges, vec![1..=1, 3..=3, 5..=5, 7..=7, 9..=9]);
     }
 
     #[test]
     fn test_ranges_mixed() {
-        let ranges: Vec<_> = to_ranges(vec![1, 3, 4, 5, 7, 9, 10]).collect();
+        let ranges: Vec<_> = Ranges::new(vec![1, 3, 4, 5, 7, 9, 10]).collect();
         assert_eq!(ranges, vec![1..=1, 3..=5, 7..=7, 9..=10]);
     }
 
     #[test]
     fn test_ranges_multiple_groups() {
-        let ranges: Vec<_> = to_ranges(vec![1, 2, 3, 10, 11, 20, 21, 22, 23]).collect();
+        let ranges: Vec<_> = Ranges::new(vec![1, 2, 3, 10, 11, 20, 21, 22, 23]).collect();
         assert_eq!(ranges, vec![1..=3, 10..=11, 20..=23]);
     }
 
     #[test]
     fn test_ranges_starting_with_zero() {
-        let ranges: Vec<_> = to_ranges(vec![0, 1, 2, 5, 6]).collect();
+        let ranges: Vec<_> = Ranges::new(vec![0, 1, 2, 5, 6]).collect();
         assert_eq!(ranges, vec![0..=2, 5..=6]);
     }
 
     #[test]
     fn test_ranges_large_gap() {
-        let ranges: Vec<_> = to_ranges(vec![1, 1000, 1001, 1002]).collect();
+        let ranges: Vec<_> = Ranges::new(vec![1, 1000, 1001, 1002]).collect();
         assert_eq!(ranges, vec![1..=1, 1000..=1002]);
     }
 }

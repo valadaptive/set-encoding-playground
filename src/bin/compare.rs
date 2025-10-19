@@ -2,7 +2,7 @@ use std::io::{BufWriter, Write};
 
 use clap::{Arg, Command, builder::PossibleValue};
 use comfy_table::{presets::UTF8_FULL, Cell, Table};
-use set_encoding_playground::{corpus::{parse_nam_files, synthetic_corpus, CorpusEntry}, strategy::{Strategy, STRATEGIES}};
+use set_encoding_playground::{corpus::{parse_google_fonts, parse_nam_files, parse_subset_slices_files, synthetic_corpus, CorpusEntry}, strategy::{Strategy, STRATEGIES}};
 
 struct StrategyResult {
     encoded: Vec<u8>,
@@ -35,10 +35,10 @@ fn main() {
                         .help("Sets of Unicode codepoints per language from .nam files. These contain a mix of extremely sparse (long gaps in coverage), extremely dense (long ranges of full coverage), and mixed-density data."),
                     PossibleValue::new("synthetic")
                         .help("Sets of random bits with increasing densities (0-100%)."),
-                    // PossibleValue::new("language-slice")
-                    //     .help("Sets of Unicode codepoints split by usage within each language. Expected to be less dense than nam-files."),
-                    // PossibleValue::new("language-membership")
-                    //     .help("Bitsets where density increases within each set. Tests performance with non-uniform density distribution."),
+                    PossibleValue::new("subset-slices")
+                        .help("Sets of Unicode codepoints split by usage within each language from Google Fonts slicing strategies. Expected to be less dense than nam-files."),
+                    PossibleValue::new("language-membership")
+                        .help("Bitsets where density increases within each set. Tests performance with non-uniform density distribution."),
                 ])
                 .default_value("nam-files")
         )
@@ -48,13 +48,19 @@ fn main() {
 
     let corpus_files = match corpus_type.as_str() {
         "nam-files" => {
-            let mut files = parse_nam_files("corpus", None).unwrap();
+            let mut files = parse_nam_files("corpus/nam_files", None).unwrap();
             files.sort_by_key(|entry| entry.data.len());
             files
         }
         "synthetic" => synthetic_corpus(6000),
-        // "language-slice" => todo!("Load language slice corpus"),
-        // "language-membership" => todo!("Load language membership corpus"),
+        "subset-slices" => {
+            parse_subset_slices_files("corpus/subset_slices", None).unwrap()
+        }
+        "language-membership" => {
+            let mut files = parse_google_fonts("corpus/google-fonts.json").unwrap();
+            files.sort_by_key(|entry| entry.data.len());
+            files
+        }
         _ => unreachable!("Invalid corpus type"),
     };
     let mut table = Table::new();
