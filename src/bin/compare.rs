@@ -54,7 +54,14 @@ fn main() {
                 ])
                 .default_value("nam-files")
         )
+        .arg(
+            Arg::new("compressed")
+                .long("compressed")
+                .action(clap::ArgAction::SetTrue)
+                .help("Outputs the compressed sizes of the structures.")
+        )
         .get_matches();
+    let display_compressed = matches.get_flag("compressed");
 
     let corpus_type = matches.get_one::<String>("corpus").unwrap();
 
@@ -89,10 +96,13 @@ fn main() {
             *sum_dst += result.encoded.len();
             *sum_compressed_dst += result.compressed.len();
         }
-        table.add_row(
-            std::iter::once(name.clone())
-                .chain(results.iter().map(|r| r.encoded.len().to_string())),
-        );
+        table.add_row(std::iter::once(name.clone()).chain(results.iter().map(|r| {
+            if display_compressed {
+                r.compressed.len().to_string()
+            } else {
+                r.encoded.len().to_string()
+            }
+        })));
         corpus_results.push(results);
     }
     table.add_row(

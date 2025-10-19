@@ -224,6 +224,44 @@ impl Strategy for VarIntRangeStrategy {
     }
 }
 
+struct BitSetStrategy;
+impl Strategy for BitSetStrategy {
+    fn name(&self) -> &'static str {
+        "plain bitset"
+    }
+
+    fn encode(&self, items: &[u32]) -> Vec<u8> {
+        let Some(last) = items.last().copied() else {
+            return Vec::new();
+        };
+        let mut dest = BitVec::<u8, Lsb0>::repeat(false, last as usize + 1);
+        for item in items {
+            dest.set(*item as usize, true);
+        }
+        dest.into_vec()
+    }
+
+    fn decode(&self, input: &[u8]) -> Vec<u32> {
+        let bits = BitSlice::<u8, Lsb0>::from_slice(input);
+        bits.iter_ones().map(|idx| idx as u32).collect()
+    }
+}
+
+struct CompressedBitSetStrategy;
+impl Strategy for CompressedBitSetStrategy {
+    fn name(&self) -> &'static str {
+        "zlib'd bitset"
+    }
+
+    fn encode(&self, items: &[u32]) -> Vec<u8> {
+        miniz_oxide::deflate::compress_to_vec(&BitSetStrategy.encode(items), 9)
+    }
+
+    fn decode(&self, input: &[u8]) -> Vec<u32> {
+        BitSetStrategy.decode(&miniz_oxide::inflate::decompress_to_vec(input).unwrap())
+    }
+}
+
 struct TripleDensityStrategy {
     elias_fano: bool,
 }
@@ -418,6 +456,8 @@ pub static STRATEGIES: LazyLock<Vec<Box<dyn Strategy + Send + Sync>>> = LazyLock
         Box::new(ArrayOfGammaCodedIntsStrategy),
         Box::new(ArrayOfDeltaCodedIntsStrategy),
         Box::new(VarIntRangeStrategy),
+        Box::new(BitSetStrategy),
+        Box::new(CompressedBitSetStrategy),
         Box::new(TripleDensityStrategy { elias_fano: false }),
         //Box::new(TripleDensityStrategy {elias_fano: true}),
         Box::new(EliasFanoStrategy),
