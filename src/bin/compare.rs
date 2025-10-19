@@ -1,10 +1,8 @@
 use std::io::{BufWriter, Write};
 
-use bitvec::{order::Lsb0, vec::BitVec};
 use clap::{Arg, Command, builder::PossibleValue};
 use comfy_table::{presets::UTF8_FULL, Cell, Table};
-use rand::{Rng, SeedableRng};
-use set_encoding_playground::{corpus::{parse_all_corpus_files}, strategy::{Strategy, STRATEGIES}};
+use set_encoding_playground::{corpus::{parse_nam_files, synthetic_corpus, CorpusEntry}, strategy::{Strategy, STRATEGIES}};
 
 struct StrategyResult {
     encoded: Vec<u8>,
@@ -21,24 +19,6 @@ fn run_strategy<T: Strategy + ?Sized>(strategy: &T, input: &[u32]) -> StrategyRe
 
 fn run_strategies(input: &[u32]) -> Vec<StrategyResult> {
     STRATEGIES.iter().map(|s| run_strategy(s.as_ref(), input)).collect()
-}
-
-fn synthetic_corpus(len: usize) -> Vec<(String, Vec<u32>)> {
-    let num_samples = 50u32;
-
-    let mut corpus = Vec::with_capacity(num_samples as usize);
-    for i in 0u32..=num_samples {
-        let mut rng = rand::rngs::SmallRng::seed_from_u64(i as u64);
-        let mut bits = BitVec::<usize, Lsb0>::repeat(false, len);
-        for j in 0..len {
-            if rng.random_ratio(i, num_samples) {
-                bits.set(j, true);
-            }
-        }
-        let values = bits.iter_ones().map(|x| x as u32).collect::<Vec<_>>();
-        corpus.push((format!("{i}/{num_samples} density"), values));
-    }
-    corpus
 }
 
 fn main() {
@@ -68,8 +48,8 @@ fn main() {
 
     let corpus_files = match corpus_type.as_str() {
         "nam-files" => {
-            let mut files = parse_all_corpus_files("corpus", None).unwrap();
-            files.sort_by_key(|(_, input)| input.len());
+            let mut files = parse_nam_files("corpus", None).unwrap();
+            files.sort_by_key(|entry| entry.data.len());
             files
         }
         "synthetic" => synthetic_corpus(6000),
@@ -83,8 +63,8 @@ fn main() {
     let mut sum_compressed = vec![0usize; STRATEGIES.len()];
     table.set_header(std::iter::once("").chain(STRATEGIES.iter().map(|s| s.name())));
     let mut corpus_results = Vec::new();
-    for (name, input) in &corpus_files {
-        let results = run_strategies(input);
+    for CorpusEntry {name, data} in &corpus_files {
+        let results = run_strategies(data);
         for ((sum_dst, sum_compressed_dst), result) in sum.iter_mut().zip(sum_compressed.iter_mut()).zip(results.iter()) {
             *sum_dst += result.encoded.len();
             *sum_compressed_dst += result.compressed.len();
@@ -111,8 +91,8 @@ fn main() {
 
     let out_file = std::fs::OpenOptions::new().create(true).truncate(true).write(true).open("/tmp/out.txt").unwrap();
     let mut out_writer = BufWriter::new(out_file);
-    for ((name, _input), results) in corpus_files.iter().zip(corpus_results.iter()) {
-        writeln!(out_writer, "{name}").unwrap();
+    for (entry, results) in corpus_files.iter().zip(corpus_results.iter()) {
+        writeln!(out_writer, "{}", entry.name).unwrap();
         for (result, strategy) in results.iter().zip(STRATEGIES.iter()) {
             writeln!(out_writer, "{}: {}", strategy.name(), hex::encode(&result.encoded)).unwrap();
         }

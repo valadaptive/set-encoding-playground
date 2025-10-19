@@ -2,6 +2,17 @@ use std::fs;
 use std::io::{self, BufRead};
 use std::path::Path;
 
+use bitvec::order::Lsb0;
+use bitvec::vec::BitVec;
+use rand::prelude::*;
+
+/// Entry in a corpus, containing a sorted set of integers.
+#[derive(Debug)]
+pub struct CorpusEntry {
+    pub name: String,
+    pub data: Vec<u32>,
+}
+
 /// Parse a corpus file containing Unicode codepoints into a vector of u32 values.
 ///
 /// The corpus files are expected to have lines in the format:
@@ -12,11 +23,7 @@ use std::path::Path;
 ///
 /// # Arguments
 /// * `path` - Path to the corpus file
-///
-/// # Returns
-/// * `Ok(Vec<u32>)` - Vector of parsed codepoints
-/// * `Err(io::Error)` - If file reading fails or parsing errors occur
-pub fn parse_corpus_file<P: AsRef<Path>>(path: P) -> io::Result<Vec<u32>> {
+pub fn parse_nam_file<P: AsRef<Path>>(path: P) -> io::Result<Vec<u32>> {
     let file = fs::File::open(path)?;
     let reader = io::BufReader::new(file);
     let mut codepoints = Vec::new();
@@ -51,11 +58,7 @@ pub fn parse_corpus_file<P: AsRef<Path>>(path: P) -> io::Result<Vec<u32>> {
 ///
 /// # Arguments
 /// * `corpus_dir` - Path to the corpus directory
-///
-/// # Returns
-/// * `Ok(Vec<(String, Vec<u32>)>)` - Vector of tuples containing (filename, codepoints)
-/// * `Err(io::Error)` - If directory reading fails
-pub fn parse_all_corpus_files<P: AsRef<Path>>(corpus_dir: P, match_name: Option<&str>) -> io::Result<Vec<(String, Vec<u32>)>> {
+pub fn parse_nam_files<P: AsRef<Path>>(corpus_dir: P, match_name: Option<&str>) -> io::Result<Vec<CorpusEntry>> {
     let mut results = Vec::new();
 
     for entry in fs::read_dir(corpus_dir)? {
@@ -75,8 +78,8 @@ pub fn parse_all_corpus_files<P: AsRef<Path>>(corpus_dir: P, match_name: Option<
                 .unwrap_or("")
                 .to_string();
 
-            match parse_corpus_file(&path) {
-                Ok(codepoints) => results.push((filename, codepoints)),
+            match parse_nam_file(&path) {
+                Ok(codepoints) => results.push(CorpusEntry { name: filename, data: codepoints }),
                 Err(e) => {
                     eprintln!("Warning: Failed to parse {}: {}", filename, e);
                 }
@@ -85,4 +88,22 @@ pub fn parse_all_corpus_files<P: AsRef<Path>>(corpus_dir: P, match_name: Option<
     }
 
     Ok(results)
+}
+
+pub fn synthetic_corpus(len: usize) -> Vec<CorpusEntry> {
+    let num_samples = 50u32;
+
+    let mut corpus = Vec::with_capacity(num_samples as usize);
+    for i in 0u32..=num_samples {
+        let mut rng = rand::rngs::SmallRng::seed_from_u64(i as u64);
+        let mut bits = BitVec::<usize, Lsb0>::repeat(false, len);
+        for j in 0..len {
+            if rng.random_ratio(i, num_samples) {
+                bits.set(j, true);
+            }
+        }
+        let values = bits.iter_ones().map(|x| x as u32).collect::<Vec<_>>();
+        corpus.push(CorpusEntry { name: format!("{i}/{num_samples} density"), data: values });
+    }
+    corpus
 }
