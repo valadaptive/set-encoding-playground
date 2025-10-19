@@ -1,4 +1,4 @@
-use bitvec::{field::BitField, order::{Msb0}, slice::BitSlice, vec::BitVec};
+use bitvec::{field::BitField, order::Msb0, slice::BitSlice, vec::BitVec};
 
 pub fn gamma_encode(x: u32, output: &mut BitVec<u8, Msb0>) {
     let num_zeroes = x.ilog2();
@@ -26,7 +26,9 @@ pub fn delta_encode(x: u32, output: &mut BitVec<u8, Msb0>) {
     if log > 0 {
         // Store the remaining bits (x with the leading 1 bit removed)
         let remaining = x & ((1 << log) - 1);
-        output[start + (log_log as usize * 2) + 1..start + (log_log as usize * 2) + 1 + log as usize].store_be(remaining);
+        output
+            [start + (log_log as usize * 2) + 1..start + (log_log as usize * 2) + 1 + log as usize]
+            .store_be(remaining);
     }
 }
 
@@ -56,18 +58,34 @@ mod tests {
         // Encode 5 (binary 101, needs 2 leading zeros)
         gamma_encode(5, &mut bits);
         println!("After encoding 5: {:?}", bits);
-        println!("Bits as string: {}", bits.iter().map(|b| if *b { '1' } else { '0' }).collect::<String>());
+        println!(
+            "Bits as string: {}",
+            bits.iter()
+                .map(|b| if *b { '1' } else { '0' })
+                .collect::<String>()
+        );
 
         // Encode 28 (binary 11100, needs 4 leading zeros)
         gamma_encode(28, &mut bits);
         println!("After encoding 28: {:?}", bits);
-        println!("Bits as string: {}", bits.iter().map(|b| if *b { '1' } else { '0' }).collect::<String>());
+        println!(
+            "Bits as string: {}",
+            bits.iter()
+                .map(|b| if *b { '1' } else { '0' })
+                .collect::<String>()
+        );
 
         // Now decode
         let mut slice = bits.as_bitslice();
         let val1 = gamma_decode(&mut slice);
         println!("Decoded first: {}", val1);
-        println!("Remaining bits: {}", slice.iter().map(|b| if *b { '1' } else { '0' }).collect::<String>());
+        println!(
+            "Remaining bits: {}",
+            slice
+                .iter()
+                .map(|b| if *b { '1' } else { '0' })
+                .collect::<String>()
+        );
 
         let val2 = gamma_decode(&mut slice);
         println!("Decoded second: {}", val2);
@@ -135,18 +153,34 @@ mod tests {
         // Encode 5 (binary 101, needs 2 leading zeros)
         delta_encode(5, &mut bits);
         println!("After encoding 5: {:?}", bits);
-        println!("Bits as string: {}", bits.iter().map(|b| if *b { '1' } else { '0' }).collect::<String>());
+        println!(
+            "Bits as string: {}",
+            bits.iter()
+                .map(|b| if *b { '1' } else { '0' })
+                .collect::<String>()
+        );
 
         // Encode 28 (binary 11100, needs 4 leading zeros)
         delta_encode(28, &mut bits);
         println!("After encoding 28: {:?}", bits);
-        println!("Bits as string: {}", bits.iter().map(|b| if *b { '1' } else { '0' }).collect::<String>());
+        println!(
+            "Bits as string: {}",
+            bits.iter()
+                .map(|b| if *b { '1' } else { '0' })
+                .collect::<String>()
+        );
 
         // Now decode
         let mut slice = bits.as_bitslice();
         let val1 = delta_decode(&mut slice);
         println!("Decoded first: {}", val1);
-        println!("Remaining bits: {}", slice.iter().map(|b| if *b { '1' } else { '0' }).collect::<String>());
+        println!(
+            "Remaining bits: {}",
+            slice
+                .iter()
+                .map(|b| if *b { '1' } else { '0' })
+                .collect::<String>()
+        );
 
         let val2 = delta_decode(&mut slice);
         println!("Decoded second: {}", val2);

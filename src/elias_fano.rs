@@ -21,7 +21,10 @@ impl EliasFano {
             0
         };
         let universe = *items.last().expect("Cannot provide an empty list") - start_offset;
-        let num_lower_bits = ((universe as f64) / (items.len() as f64)).log2().floor().max(0.0) as usize;
+        let num_lower_bits = ((universe as f64) / (items.len() as f64))
+            .log2()
+            .floor()
+            .max(0.0) as usize;
 
         let mut upper_bits = BitVec::<u8, Lsb0>::new();
         let mut lower_bits = BitVec::<u8, Lsb0>::new();
@@ -48,7 +51,7 @@ impl EliasFano {
             upper_bits,
             lower_bits,
             num_lower_bits,
-            start_offset: Some(start_offset).filter(|_| with_start_offset)
+            start_offset: Some(start_offset).filter(|_| with_start_offset),
         }
     }
 
@@ -69,7 +72,8 @@ impl EliasFano {
 
             // Read lower bits if num_lower_bits > 0
             let lower_bits = if self.num_lower_bits > 0 {
-                let lower_slice = &self.lower_bits[i * self.num_lower_bits..(i + 1) * self.num_lower_bits];
+                let lower_slice =
+                    &self.lower_bits[i * self.num_lower_bits..(i + 1) * self.num_lower_bits];
                 lower_slice.load_le::<u32>()
             } else {
                 0

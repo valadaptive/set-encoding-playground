@@ -1,18 +1,27 @@
 use std::{collections::BTreeSet, io::Write, sync::LazyLock};
 
-use bitvec::{order::{Lsb0, Msb0}, slice::BitSlice, vec::BitVec};
+use bitvec::{
+    order::{Lsb0, Msb0},
+    slice::BitSlice,
+    vec::BitVec,
+};
 
-use crate::{elias_coding::{delta_decode, delta_encode, gamma_decode, gamma_encode}, elias_fano::EliasFano, read_varint, write_varint, Ranges};
+use crate::{
+    Ranges,
+    elias_coding::{delta_decode, delta_encode, gamma_decode, gamma_encode},
+    elias_fano::EliasFano,
+    read_varint, write_varint,
+};
 
 pub trait Strategy {
-    fn name(&self, ) -> &'static str;
+    fn name(&self) -> &'static str;
     fn encode(&self, items: &[u32]) -> Vec<u8>;
     fn decode(&self, input: &[u8]) -> Vec<u32>;
 }
 
 pub struct ArrayOfIntegersStrategy;
 impl Strategy for ArrayOfIntegersStrategy {
-    fn name(&self, ) -> &'static str {
+    fn name(&self) -> &'static str {
         "plain array of integers"
     }
 
@@ -25,13 +34,16 @@ impl Strategy for ArrayOfIntegersStrategy {
     }
 
     fn decode(&self, input: &[u8]) -> Vec<u32> {
-        input.chunks_exact(4).map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap())).collect()
+        input
+            .chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect()
     }
 }
 
 pub struct ArrayOfVarIntsStrategy;
 impl Strategy for ArrayOfVarIntsStrategy {
-    fn name(&self, ) -> &'static str {
+    fn name(&self) -> &'static str {
         "array of LEB128 integers"
     }
 
@@ -55,7 +67,7 @@ impl Strategy for ArrayOfVarIntsStrategy {
 
 pub struct ArrayOfDeltaVarIntsStrategy;
 impl Strategy for ArrayOfDeltaVarIntsStrategy {
-    fn name(&self, ) -> &'static str {
+    fn name(&self) -> &'static str {
         "delta-coded LEB128 ints"
     }
 
@@ -84,7 +96,7 @@ impl Strategy for ArrayOfDeltaVarIntsStrategy {
 
 pub struct ArrayOfGammaCodedIntsStrategy;
 impl Strategy for ArrayOfGammaCodedIntsStrategy {
-    fn name(&self, ) -> &'static str {
+    fn name(&self) -> &'static str {
         "gamma-coded deltas"
     }
 
@@ -125,7 +137,7 @@ impl Strategy for ArrayOfGammaCodedIntsStrategy {
 
 pub struct ArrayOfDeltaCodedIntsStrategy;
 impl Strategy for ArrayOfDeltaCodedIntsStrategy {
-    fn name(&self, ) -> &'static str {
+    fn name(&self) -> &'static str {
         "delta-coded deltas"
     }
 
@@ -166,7 +178,7 @@ impl Strategy for ArrayOfDeltaCodedIntsStrategy {
 
 pub struct VarIntRangeStrategy;
 impl Strategy for VarIntRangeStrategy {
-    fn name(&self, ) -> &'static str {
+    fn name(&self) -> &'static str {
         "LEB128 + ranges"
     }
 
@@ -216,26 +228,28 @@ struct TripleDensityStrategy {
     elias_fano: bool,
 }
 impl Strategy for TripleDensityStrategy {
-    fn name(&self, ) -> &'static str {
-        if self.elias_fano { "triple density + E-F" } else { "triple density" }
+    fn name(&self) -> &'static str {
+        if self.elias_fano {
+            "triple density + E-F"
+        } else {
+            "triple density"
+        }
     }
 
     fn encode(&self, items: &[u32]) -> Vec<u8> {
         let ranges = Ranges::new(items.iter().copied()).collect::<Vec<_>>();
-        let threshold = if self.elias_fano {
-            64
-        } else {
-            16
-        };
-        let groups = ranges.chunk_by(|a, b| {
-            if b.start() - a.end() > threshold {
-                return false;
-            }
-            if b.end() - b.start() > threshold || a.end() - a.start() > threshold {
-                return false;
-            }
-            true
-        }).collect::<Vec<_>>();
+        let threshold = if self.elias_fano { 64 } else { 16 };
+        let groups = ranges
+            .chunk_by(|a, b| {
+                if b.start() - a.end() > threshold {
+                    return false;
+                }
+                if b.end() - b.start() > threshold || a.end() - a.start() > threshold {
+                    return false;
+                }
+                true
+            })
+            .collect::<Vec<_>>();
 
         let mut single_values = Vec::new();
         let mut range_values = Vec::new();
@@ -279,7 +293,6 @@ impl Strategy for TripleDensityStrategy {
                 let bitset = bitset.into_vec();
                 bitsets.push((group_start, bitset));
             }
-
         }
 
         let mut dest = Vec::new();
@@ -367,14 +380,13 @@ impl Strategy for TripleDensityStrategy {
             }
         }
 
-
         dest.into_iter().collect()
     }
 }
 
 pub struct EliasFanoStrategy;
 impl Strategy for EliasFanoStrategy {
-    fn name(&self, ) -> &'static str {
+    fn name(&self) -> &'static str {
         "Elias-Fano"
     }
 
@@ -398,14 +410,16 @@ impl Strategy for EliasFanoStrategy {
     }
 }
 
-pub static STRATEGIES: LazyLock<Vec<Box<dyn Strategy + Send + Sync>>> = LazyLock::new(|| vec![
-    //Box::new(ArrayOfIntegersStrategy),
-    //Box::new(ArrayOfVarIntsStrategy),
-    //Box::new(ArrayOfDeltaVarIntsStrategy),
-    Box::new(ArrayOfGammaCodedIntsStrategy),
-    Box::new(ArrayOfDeltaCodedIntsStrategy),
-    Box::new(VarIntRangeStrategy),
-    Box::new(TripleDensityStrategy {elias_fano: false}),
-    //Box::new(TripleDensityStrategy {elias_fano: true}),
-    Box::new(EliasFanoStrategy),
-]);
+pub static STRATEGIES: LazyLock<Vec<Box<dyn Strategy + Send + Sync>>> = LazyLock::new(|| {
+    vec![
+        //Box::new(ArrayOfIntegersStrategy),
+        //Box::new(ArrayOfVarIntsStrategy),
+        //Box::new(ArrayOfDeltaVarIntsStrategy),
+        Box::new(ArrayOfGammaCodedIntsStrategy),
+        Box::new(ArrayOfDeltaCodedIntsStrategy),
+        Box::new(VarIntRangeStrategy),
+        Box::new(TripleDensityStrategy { elias_fano: false }),
+        //Box::new(TripleDensityStrategy {elias_fano: true}),
+        Box::new(EliasFanoStrategy),
+    ]
+});

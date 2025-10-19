@@ -40,7 +40,11 @@ pub fn parse_nam_file<P: AsRef<Path>>(path: P) -> io::Result<Vec<u32>> {
         }
 
         // Parse the hex value at the beginning of the line
-        if let Some(hex_part) = trimmed.split_whitespace().next().and_then(|part| part.strip_prefix("0x")) {
+        if let Some(hex_part) = trimmed
+            .split_whitespace()
+            .next()
+            .and_then(|part| part.strip_prefix("0x"))
+        {
             match u32::from_str_radix(hex_part, 16) {
                 Ok(codepoint) => codepoints.push(codepoint),
                 Err(e) => {
@@ -60,13 +64,17 @@ pub fn parse_nam_file<P: AsRef<Path>>(path: P) -> io::Result<Vec<u32>> {
 ///
 /// # Arguments
 /// * `corpus_dir` - Path to the corpus directory
-pub fn parse_nam_files<P: AsRef<Path>>(corpus_dir: P, match_name: Option<&str>) -> io::Result<Vec<CorpusEntry>> {
+pub fn parse_nam_files<P: AsRef<Path>>(
+    corpus_dir: P,
+    match_name: Option<&str>,
+) -> io::Result<Vec<CorpusEntry>> {
     let mut results = Vec::new();
 
     for entry in fs::read_dir(corpus_dir)? {
         let entry = entry?;
 
-        if match_name.is_some_and(|pattern| !entry.file_name().to_string_lossy().contains(pattern)) {
+        if match_name.is_some_and(|pattern| !entry.file_name().to_string_lossy().contains(pattern))
+        {
             continue;
         }
 
@@ -81,7 +89,10 @@ pub fn parse_nam_files<P: AsRef<Path>>(corpus_dir: P, match_name: Option<&str>) 
                 .to_string();
 
             match parse_nam_file(&path) {
-                Ok(codepoints) => results.push(CorpusEntry { name: filename, data: codepoints }),
+                Ok(codepoints) => results.push(CorpusEntry {
+                    name: filename,
+                    data: codepoints,
+                }),
                 Err(e) => {
                     eprintln!("Warning: Failed to parse {}: {}", filename, e);
                 }
@@ -155,11 +166,7 @@ pub fn parse_subset_slices<P: AsRef<Path>>(path: P) -> io::Result<Vec<CorpusEntr
             && let Some(codepoint_str) = trimmed.strip_prefix("codepoints:")
         {
             // Extract the number before the comment
-            let num_str = codepoint_str
-                .split('#')
-                .next()
-                .unwrap_or("")
-                .trim();
+            let num_str = codepoint_str.split('#').next().unwrap_or("").trim();
 
             match num_str.parse::<u32>() {
                 Ok(codepoint) => subset.push(codepoint),
@@ -192,7 +199,8 @@ pub fn parse_subset_slices_files<P: AsRef<Path>>(
         let path = entry.path();
 
         // Skip if path doesn't match filter
-        if match_name.is_some_and(|pattern| !entry.file_name().to_string_lossy().contains(pattern)) {
+        if match_name.is_some_and(|pattern| !entry.file_name().to_string_lossy().contains(pattern))
+        {
             continue;
         }
 
@@ -201,11 +209,7 @@ pub fn parse_subset_slices_files<P: AsRef<Path>>(
             match parse_subset_slices(&path) {
                 Ok(mut entries) => results.append(&mut entries),
                 Err(e) => {
-                    eprintln!(
-                        "Warning: Failed to parse {}: {}",
-                        path.display(),
-                        e
-                    );
+                    eprintln!("Warning: Failed to parse {}: {}", path.display(), e);
                 }
             }
         }
@@ -227,7 +231,10 @@ pub fn synthetic_corpus(len: usize) -> Vec<CorpusEntry> {
             }
         }
         let values = bits.iter_ones().map(|x| x as u32).collect::<Vec<_>>();
-        corpus.push(CorpusEntry { name: format!("{i}/{num_samples} density"), data: values });
+        corpus.push(CorpusEntry {
+            name: format!("{i}/{num_samples} density"),
+            data: values,
+        });
     }
     corpus
 }
@@ -264,11 +271,12 @@ pub fn parse_google_fonts<P: AsRef<Path>>(path: P) -> io::Result<Vec<CorpusEntry
             }
 
             // Decode base64 to bytes
-            let bytes = BASE64_STANDARD.decode(&languages_base64)
-                .map_err(|e| io::Error::new(
+            let bytes = BASE64_STANDARD.decode(&languages_base64).map_err(|e| {
+                io::Error::new(
                     io::ErrorKind::InvalidData,
                     format!("Failed to decode base64 for {}: {}", font.name, e),
-                ))?;
+                )
+            })?;
 
             // Convert bytes to BitVec
             let bits = BitVec::<u8, Lsb0>::from_vec(bytes);

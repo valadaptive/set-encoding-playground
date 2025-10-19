@@ -1,8 +1,8 @@
 use std::{io, iter::Peekable, ops::RangeInclusive};
 
 pub mod corpus;
-pub mod elias_fano;
 pub mod elias_coding;
+pub mod elias_fano;
 pub mod strategy;
 
 pub fn write_varint<T: std::io::Write>(mut n: u32, dest: &mut T) -> io::Result<()> {
@@ -34,7 +34,10 @@ pub fn read_varint<T: std::io::Read>(src: &mut T) -> io::Result<u32> {
             break;
         }
         if shift > 28 {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "Malformed LEB128"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Malformed LEB128",
+            ));
         }
     }
     Ok(result)
@@ -49,7 +52,7 @@ pub struct Ranges<I: Iterator<Item = u32>> {
 impl<I: Iterator<Item = u32>> Ranges<I> {
     fn new(iter: impl IntoIterator<Item = u32, IntoIter = I>) -> Self {
         Self {
-            iter: iter.into_iter().peekable()
+            iter: iter.into_iter().peekable(),
         }
     }
 }

@@ -1,8 +1,14 @@
 use std::io::{BufWriter, Write};
 
 use clap::{Arg, Command, builder::PossibleValue};
-use comfy_table::{presets::UTF8_FULL, Cell, Table};
-use set_encoding_playground::{corpus::{parse_google_fonts, parse_nam_files, parse_subset_slices_files, synthetic_corpus, CorpusEntry}, strategy::{Strategy, STRATEGIES}};
+use comfy_table::{Cell, Table, presets::UTF8_FULL};
+use set_encoding_playground::{
+    corpus::{
+        CorpusEntry, parse_google_fonts, parse_nam_files, parse_subset_slices_files,
+        synthetic_corpus,
+    },
+    strategy::{STRATEGIES, Strategy},
+};
 
 struct StrategyResult {
     encoded: Vec<u8>,
@@ -14,11 +20,17 @@ fn run_strategy<T: Strategy + ?Sized>(strategy: &T, input: &[u32]) -> StrategyRe
     let decoded = strategy.decode(&encoded);
     assert_eq!(input, &decoded, "{}", strategy.name());
     let compressed = miniz_oxide::deflate::compress_to_vec(&encoded, 9);
-    StrategyResult { encoded, compressed }
+    StrategyResult {
+        encoded,
+        compressed,
+    }
 }
 
 fn run_strategies(input: &[u32]) -> Vec<StrategyResult> {
-    STRATEGIES.iter().map(|s| run_strategy(s.as_ref(), input)).collect()
+    STRATEGIES
+        .iter()
+        .map(|s| run_strategy(s.as_ref(), input))
+        .collect()
 }
 
 fn main() {
@@ -53,9 +65,7 @@ fn main() {
             files
         }
         "synthetic" => synthetic_corpus(6000),
-        "subset-slices" => {
-            parse_subset_slices_files("corpus/subset_slices", None).unwrap()
-        }
+        "subset-slices" => parse_subset_slices_files("corpus/subset_slices", None).unwrap(),
         "language-membership" => {
             let mut files = parse_google_fonts("corpus/google-fonts.json").unwrap();
             files.sort_by_key(|entry| entry.data.len());
@@ -69,21 +79,34 @@ fn main() {
     let mut sum_compressed = vec![0usize; STRATEGIES.len()];
     table.set_header(std::iter::once("").chain(STRATEGIES.iter().map(|s| s.name())));
     let mut corpus_results = Vec::new();
-    for CorpusEntry {name, data} in &corpus_files {
+    for CorpusEntry { name, data } in &corpus_files {
         let results = run_strategies(data);
-        for ((sum_dst, sum_compressed_dst), result) in sum.iter_mut().zip(sum_compressed.iter_mut()).zip(results.iter()) {
+        for ((sum_dst, sum_compressed_dst), result) in sum
+            .iter_mut()
+            .zip(sum_compressed.iter_mut())
+            .zip(results.iter())
+        {
             *sum_dst += result.encoded.len();
             *sum_compressed_dst += result.compressed.len();
         }
-        table.add_row(std::iter::once(name.clone()).chain(results.iter().map(|r| r.encoded.len().to_string())));
+        table.add_row(
+            std::iter::once(name.clone())
+                .chain(results.iter().map(|r| r.encoded.len().to_string())),
+        );
         corpus_results.push(results);
     }
-    table.add_row(std::iter::once(String::from("sum of all results")).chain(sum.iter().map(|s| s.to_string())));
-    table.add_row(std::iter::once(String::from("sum (compressed)")).chain(sum_compressed.iter().map(|s| s.to_string())));
+    table.add_row(
+        std::iter::once(String::from("sum of all results"))
+            .chain(sum.iter().map(|s| s.to_string())),
+    );
+    table.add_row(
+        std::iter::once(String::from("sum (compressed)"))
+            .chain(sum_compressed.iter().map(|s| s.to_string())),
+    );
     println!("{table}");
 
-    let csv = std::iter::once(table.header().unwrap()).chain(table
-        .row_iter())
+    let csv = std::iter::once(table.header().unwrap())
+        .chain(table.row_iter())
         .map(|row| {
             row.cell_iter()
                 .map(Cell::content)
@@ -95,12 +118,23 @@ fn main() {
         .join("\n");
     std::fs::write("/tmp/out.csv", csv).unwrap();
 
-    let out_file = std::fs::OpenOptions::new().create(true).truncate(true).write(true).open("/tmp/out.txt").unwrap();
+    let out_file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(true)
+        .write(true)
+        .open("/tmp/out.txt")
+        .unwrap();
     let mut out_writer = BufWriter::new(out_file);
     for (entry, results) in corpus_files.iter().zip(corpus_results.iter()) {
         writeln!(out_writer, "{}", entry.name).unwrap();
         for (result, strategy) in results.iter().zip(STRATEGIES.iter()) {
-            writeln!(out_writer, "{}: {}", strategy.name(), hex::encode(&result.encoded)).unwrap();
+            writeln!(
+                out_writer,
+                "{}: {}",
+                strategy.name(),
+                hex::encode(&result.encoded)
+            )
+            .unwrap();
         }
         writeln!(out_writer).unwrap();
     }
