@@ -8,7 +8,10 @@ use bitvec::{
 
 use crate::{
     Ranges,
-    elias_coding::{delta_decode, delta_encode, gamma_decode, gamma_encode},
+    elias_coding::{
+        delta_decode, delta_encode, gamma_decode, gamma_encode, golomb_rice_decode,
+        golomb_rice_encode, levenshtein_decode, levenshtein_encode,
+    },
     elias_fano::EliasFano,
     read_varint, write_varint,
 };
@@ -94,24 +97,61 @@ impl Strategy for ArrayOfDeltaVarIntsStrategy {
     }
 }
 
-pub struct ArrayOfGammaCodedIntsStrategy;
-impl Strategy for ArrayOfGammaCodedIntsStrategy {
-    fn name(&self) -> &'static str {
-        "gamma-coded deltas"
+pub trait PrefixCode {
+    fn encode(&self, x: u32, output: &mut BitVec<u8, Msb0>);
+    fn decode(&self, input: &mut &BitSlice<u8, Msb0>) -> Option<u32>;
+}
+
+#[derive(Clone, Copy)]
+struct GammaCode;
+impl PrefixCode for GammaCode {
+    fn encode(&self, x: u32, output: &mut BitVec<u8, Msb0>) {
+        gamma_encode(x, output);
     }
 
-    fn encode(&self, items: &[u32]) -> Vec<u8> {
-        let mut dest = Vec::new();
-        let [first, rest @ ..] = items else {
-            return dest;
-        };
-        write_varint(*first, &mut dest).unwrap();
-        write_varint(items.len() as u32, &mut dest).unwrap();
-        let mut prev = *first;
+    fn decode(&self, input: &mut &BitSlice<u8, Msb0>) -> Option<u32> {
+        gamma_decode(input)
+    }
+}
+#[derive(Clone, Copy)]
+struct DeltaCode;
+impl PrefixCode for DeltaCode {
+    fn encode(&self, x: u32, output: &mut BitVec<u8, Msb0>) {
+        delta_encode(x, output);
+    }
 
-        let mut bits = BitVec::<u8, Msb0>::from_vec(dest);
-        for item in rest {
-            gamma_encode(item - prev, &mut bits);
+    fn decode(&self, input: &mut &BitSlice<u8, Msb0>) -> Option<u32> {
+        delta_decode(input)
+    }
+}
+struct GolombRiceCode(u32);
+impl PrefixCode for GolombRiceCode {
+    fn encode(&self, x: u32, output: &mut BitVec<u8, Msb0>) {
+        golomb_rice_encode(x - 1, output, self.0);
+    }
+
+    fn decode(&self, input: &mut &BitSlice<u8, Msb0>) -> Option<u32> {
+        Some(golomb_rice_decode(input, self.0)? + 1)
+    }
+}
+struct LevenshteinCode;
+impl PrefixCode for LevenshteinCode {
+    fn encode(&self, x: u32, output: &mut BitVec<u8, Msb0>) {
+        levenshtein_encode(x - 1, output);
+    }
+
+    fn decode(&self, input: &mut &BitSlice<u8, Msb0>) -> Option<u32> {
+        Some(levenshtein_decode(input)? + 1)
+    }
+}
+
+pub struct ArrayOfPrefixCodedIntsStrategy<T: PrefixCode>(T);
+impl<T: PrefixCode> ArrayOfPrefixCodedIntsStrategy<T> {
+    fn encode(&self, items: &[u32]) -> Vec<u8> {
+        let mut bits = BitVec::<u8, Msb0>::new();
+        let mut prev = u32::MAX;
+        for item in items {
+            self.0.encode(item.wrapping_sub(prev), &mut bits);
             prev = *item;
         }
         bits.into_vec()
@@ -122,12 +162,11 @@ impl Strategy for ArrayOfGammaCodedIntsStrategy {
             return Vec::new();
         }
         let input = &mut input;
-        let mut prev = read_varint(input).unwrap();
-        let len = read_varint(input).unwrap();
-        let mut dest = vec![prev];
+        let mut prev = u32::MAX;
+        let mut dest = Vec::new();
         let mut input = BitSlice::from_slice(input);
-        for _ in 0..len - 1 {
-            let value = gamma_decode(&mut input) + prev;
+        while let Some(decoded_value) = self.0.decode(&mut input) {
+            let value = decoded_value.wrapping_add(prev);
             dest.push(value);
             prev = value;
         }
@@ -135,44 +174,125 @@ impl Strategy for ArrayOfGammaCodedIntsStrategy {
     }
 }
 
-pub struct ArrayOfDeltaCodedIntsStrategy;
-impl Strategy for ArrayOfDeltaCodedIntsStrategy {
+impl Strategy for ArrayOfPrefixCodedIntsStrategy<GammaCode> {
+    fn name(&self) -> &'static str {
+        "gamma-coded deltas"
+    }
+    fn encode(&self, items: &[u32]) -> Vec<u8> {
+        self.encode(items)
+    }
+    fn decode(&self, input: &[u8]) -> Vec<u32> {
+        self.decode(input)
+    }
+}
+
+impl Strategy for ArrayOfPrefixCodedIntsStrategy<DeltaCode> {
     fn name(&self) -> &'static str {
         "delta-coded deltas"
     }
-
     fn encode(&self, items: &[u32]) -> Vec<u8> {
-        let mut dest = Vec::new();
-        let [first, rest @ ..] = items else {
-            return dest;
-        };
-        write_varint(*first, &mut dest).unwrap();
-        write_varint(items.len() as u32, &mut dest).unwrap();
-        let mut prev = *first;
+        self.encode(items)
+    }
+    fn decode(&self, input: &[u8]) -> Vec<u32> {
+        self.decode(input)
+    }
+}
 
-        let mut bits = BitVec::<u8, Msb0>::from_vec(dest);
-        for item in rest {
-            delta_encode(item - prev, &mut bits);
-            prev = *item;
+impl Strategy for ArrayOfPrefixCodedIntsStrategy<GolombRiceCode> {
+    fn name(&self) -> &'static str {
+        "Golomb-Rice-coded deltas"
+    }
+    fn encode(&self, items: &[u32]) -> Vec<u8> {
+        self.encode(items)
+    }
+    fn decode(&self, input: &[u8]) -> Vec<u32> {
+        self.decode(input)
+    }
+}
+
+impl Strategy for ArrayOfPrefixCodedIntsStrategy<LevenshteinCode> {
+    fn name(&self) -> &'static str {
+        "levenshtein-coded deltas"
+    }
+    fn encode(&self, items: &[u32]) -> Vec<u8> {
+        self.encode(items)
+    }
+    fn decode(&self, input: &[u8]) -> Vec<u32> {
+        self.decode(input)
+    }
+}
+
+pub struct ArrayOfPrefixCodedRunsStrategy<T: PrefixCode>(T);
+impl<T: PrefixCode> ArrayOfPrefixCodedRunsStrategy<T> {
+    fn encode(&self, items: &[u32]) -> Vec<u8> {
+        let ranges = Ranges::new(items.iter().copied());
+
+        let mut bits = BitVec::<u8, Msb0>::new();
+        // this will count as -1
+        let mut prev = u32::MAX - 1;
+        for range in ranges {
+            self.0
+                .encode(range.start().wrapping_sub(prev) - 1, &mut bits); // the run of zeroes
+            self.0.encode(range.end() - range.start() + 1, &mut bits); // the run of ones
+            prev = *range.end();
         }
         bits.into_vec()
     }
 
-    fn decode(&self, mut input: &[u8]) -> Vec<u32> {
-        if input.is_empty() {
-            return Vec::new();
-        }
-        let input = &mut input;
-        let mut prev = read_varint(input).unwrap();
-        let len = read_varint(input).unwrap();
-        let mut dest = vec![prev];
-        let mut input = BitSlice::from_slice(input);
-        for _ in 0..len - 1 {
-            let value = delta_decode(&mut input) + prev;
-            dest.push(value);
-            prev = value;
+    fn decode(&self, input: &[u8]) -> Vec<u32> {
+        let mut dest = Vec::new();
+        let mut input = BitSlice::<u8, Msb0>::from_slice(input);
+        let mut prev = u32::MAX - 1;
+        loop {
+            let Some(run_of_zeroes) = self.0.decode(&mut input) else {
+                break;
+            };
+            let run_of_ones = self
+                .0
+                .decode(&mut input)
+                .expect("a run of ones must follow a run of zeroes");
+            let start = run_of_zeroes.wrapping_add(prev).wrapping_add(1);
+            let end = start + run_of_ones - 1;
+            dest.extend(start..=end);
+            prev = end;
         }
         dest
+    }
+}
+
+impl Strategy for ArrayOfPrefixCodedRunsStrategy<GammaCode> {
+    fn name(&self) -> &'static str {
+        "gamma-coded run lengths"
+    }
+    fn encode(&self, items: &[u32]) -> Vec<u8> {
+        self.encode(items)
+    }
+    fn decode(&self, input: &[u8]) -> Vec<u32> {
+        self.decode(input)
+    }
+}
+
+impl Strategy for ArrayOfPrefixCodedRunsStrategy<DeltaCode> {
+    fn name(&self) -> &'static str {
+        "delta-coded run lengths"
+    }
+    fn encode(&self, items: &[u32]) -> Vec<u8> {
+        self.encode(items)
+    }
+    fn decode(&self, input: &[u8]) -> Vec<u32> {
+        self.decode(input)
+    }
+}
+
+impl Strategy for ArrayOfPrefixCodedRunsStrategy<LevenshteinCode> {
+    fn name(&self) -> &'static str {
+        "levenshtein-coded run lengths"
+    }
+    fn encode(&self, items: &[u32]) -> Vec<u8> {
+        self.encode(items)
+    }
+    fn decode(&self, input: &[u8]) -> Vec<u32> {
+        self.decode(input)
     }
 }
 
@@ -234,16 +354,27 @@ impl Strategy for BitSetStrategy {
         let Some(last) = items.last().copied() else {
             return Vec::new();
         };
-        let mut dest = BitVec::<u8, Lsb0>::repeat(false, last as usize + 1);
+        let first = *items.first().unwrap();
+        let mut dest = Vec::<u8>::new();
+        write_varint(first, &mut dest).unwrap();
+        let size = last as usize + 1 - first as usize;
+        let start = dest.len();
+        dest.resize(dest.len() + ((size + 7) >> 3), 0);
+        //let mut dest = BitVec::<u8, Lsb0>::repeat(false, last as usize + 1 - first as usize);
+        let bits = BitSlice::<u8, Lsb0>::from_slice_mut(&mut dest[start..]);
         for item in items {
-            dest.set(*item as usize, true);
+            bits.set(*item as usize - first as usize, true);
         }
-        dest.into_vec()
+        dest
     }
 
-    fn decode(&self, input: &[u8]) -> Vec<u32> {
+    fn decode(&self, mut input: &[u8]) -> Vec<u32> {
+        if input.len() == 0 {
+            return Vec::new();
+        }
+        let start = read_varint(&mut input).unwrap();
         let bits = BitSlice::<u8, Lsb0>::from_slice(input);
-        bits.iter_ones().map(|idx| idx as u32).collect()
+        bits.iter_ones().map(|idx| idx as u32 + start).collect()
     }
 }
 
@@ -422,6 +553,227 @@ impl Strategy for TripleDensityStrategy {
     }
 }
 
+pub struct FlipCodingStrategy<T: PrefixCode>(T);
+impl<T: PrefixCode> FlipCodingStrategy<T> {
+    fn encode(&self, items: &[u32]) -> Vec<u8> {
+        let mut bits = BitVec::<u8, Msb0>::new();
+
+        /*let mut prev = u32::MAX - 1;
+        dbg!(Ranges::new(items.iter().copied()).flat_map(|range| {
+            let zeroes = range.start().wrapping_sub(prev) - 1;
+            let ones = range.end() - range.start() + 1;
+            prev = *range.end();
+            [zeroes, ones]
+        }).collect::<Vec<_>>());*/
+
+        let mut prev = u32::MAX - 2;
+        let mut run_lengths = Ranges::new(items.iter().copied())
+            .flat_map(|range| {
+                let zeroes = range.start().wrapping_sub(prev) - 1;
+                let ones = range.end() - range.start() + 1;
+                prev = *range.end();
+                [zeroes, ones]
+            })
+            .peekable();
+
+        loop {
+            let Some(run) = run_lengths.next() else {
+                break;
+            };
+
+            let next_run = run_lengths.peek().copied();
+            let erased_a_one = if next_run == Some(1) {
+                // skip the implicit 1
+                run_lengths.next();
+                true
+            } else {
+                false
+            };
+
+            if erased_a_one {
+                self.0.encode(run + 1, &mut bits);
+            } else {
+                self.0.encode(1, &mut bits);
+                self.0.encode(run, &mut bits);
+            }
+        }
+
+        bits.into_vec()
+    }
+
+    fn decode(&self, input: &[u8]) -> Vec<u32> {
+        let mut dest = Vec::new();
+        let mut input = BitSlice::<u8, Msb0>::from_slice(input);
+        let mut prev = u32::MAX - 2;
+
+        let mut run_lengths = Vec::new();
+
+        let mut runs = std::iter::from_fn(|| self.0.decode(&mut input)).peekable();
+        loop {
+            let Some(run) = runs.next() else {
+                break;
+            };
+
+            if run == 1 {
+                let tail = runs.next().unwrap();
+                run_lengths.push(tail);
+            } else {
+                run_lengths.push(run - 1);
+                run_lengths.push(1);
+            }
+        }
+
+        //dbg!(&run_lengths);
+
+        let mut run_lengths = run_lengths.iter();
+        loop {
+            let Some(run_of_zeroes) = run_lengths.next() else {
+                break;
+            };
+            let run_of_ones = run_lengths.next().copied().unwrap_or(1);
+            let start = run_of_zeroes.wrapping_add(prev) + 1;
+            let end = start + run_of_ones - 1;
+            dest.extend(start..=end);
+            prev = end;
+        }
+
+        dest
+    }
+}
+
+impl Strategy for FlipCodingStrategy<GammaCode> {
+    fn name(&self) -> &'static str {
+        "flip coding (gamma)"
+    }
+
+    fn encode(&self, items: &[u32]) -> Vec<u8> {
+        self.encode(items)
+    }
+
+    fn decode(&self, input: &[u8]) -> Vec<u32> {
+        self.decode(input)
+    }
+}
+
+impl Strategy for FlipCodingStrategy<DeltaCode> {
+    fn name(&self) -> &'static str {
+        "flip coding (delta)"
+    }
+
+    fn encode(&self, items: &[u32]) -> Vec<u8> {
+        self.encode(items)
+    }
+
+    fn decode(&self, input: &[u8]) -> Vec<u32> {
+        self.decode(input)
+    }
+}
+
+impl Strategy for FlipCodingStrategy<LevenshteinCode> {
+    fn name(&self) -> &'static str {
+        "flip coding (levenshtein)"
+    }
+
+    fn encode(&self, items: &[u32]) -> Vec<u8> {
+        self.encode(items)
+    }
+
+    fn decode(&self, input: &[u8]) -> Vec<u32> {
+        self.decode(input)
+    }
+}
+
+#[derive(PartialEq, Eq)]
+enum CurSymbol {
+    Zero,
+    One,
+}
+
+impl CurSymbol {
+    fn flip(self) -> Self {
+        match self {
+            Self::Zero => Self::One,
+            Self::One => Self::Zero,
+        }
+    }
+}
+
+pub struct FlipCodingStrategy2<T: PrefixCode + Copy>(T);
+impl<T: PrefixCode + Copy> FlipCodingStrategy2<T> {
+    fn encode(&self, items: &[u32]) -> Vec<u8> {
+        if items.is_empty() {
+            return Vec::new();
+        }
+        let mut bitset = BitVec::<u8, Lsb0>::repeat(false, *items.last().unwrap() as usize + 1);
+        for item in items {
+            bitset.set(*item as usize, true);
+        }
+        let mut bitset = bitset.as_bitslice();
+        let mut out_bits = BitVec::<u8, Msb0>::new();
+        let mut cur_symbol = CurSymbol::Zero;
+        while !bitset.is_empty() {
+            let dist = if cur_symbol == CurSymbol::Zero {
+                bitset.leading_zeros()
+            } else {
+                bitset.leading_ones()
+            };
+            if dist == 0 {
+                cur_symbol = cur_symbol.flip();
+            }
+            bitset = &bitset[(dist + 1).min(bitset.len())..];
+            self.0.encode(dist as u32 + 1, &mut out_bits);
+        }
+
+        out_bits.into_vec()
+    }
+
+    fn decode(&self, input: &[u8]) -> Vec<u32> {
+        if input.is_empty() {
+            return Vec::new();
+        }
+        let mut bitset = BitVec::<u8, Lsb0>::new();
+        let mut input = BitSlice::from_slice(input);
+        let mut cur_symbol = CurSymbol::Zero;
+        loop {
+            let Some(mut dist) = self.0.decode(&mut input) else {
+                break;
+            };
+            dist = dist - 1;
+            let start = bitset.len();
+            if cur_symbol == CurSymbol::Zero {
+                bitset.resize(start + dist as usize + 1, false);
+                bitset.set(start + dist as usize, true);
+            } else {
+                bitset.resize(start + dist as usize + 1, true);
+                bitset.set(start + dist as usize, false);
+            }
+            if dist == 0 {
+                cur_symbol = cur_symbol.flip();
+            }
+        }
+
+        let mut dest = Vec::new();
+        for item in bitset.iter_ones() {
+            dest.push(item as u32);
+        }
+
+        dest
+    }
+}
+impl Strategy for FlipCodingStrategy2<GammaCode> {
+    fn name(&self) -> &'static str {
+        "flip coding (gamma)"
+    }
+
+    fn encode(&self, items: &[u32]) -> Vec<u8> {
+        self.encode(items)
+    }
+
+    fn decode(&self, input: &[u8]) -> Vec<u32> {
+        self.decode(input)
+    }
+}
+
 pub struct EliasFanoStrategy;
 impl Strategy for EliasFanoStrategy {
     fn name(&self) -> &'static str {
@@ -433,7 +785,7 @@ impl Strategy for EliasFanoStrategy {
         if items.is_empty() {
             return dest;
         }
-        let ef = EliasFano::build(items, false);
+        let ef = EliasFano::build(items, true);
         ef.write(&mut dest).unwrap();
         dest
     }
@@ -443,7 +795,7 @@ impl Strategy for EliasFanoStrategy {
             return Vec::new();
         }
         let input = &mut input;
-        let ef = EliasFano::read(input, false).unwrap();
+        let ef = EliasFano::read(input, true).unwrap();
         ef.to_values()
     }
 }
@@ -453,10 +805,19 @@ pub static STRATEGIES: LazyLock<Vec<Box<dyn Strategy + Send + Sync>>> = LazyLock
         //Box::new(ArrayOfIntegersStrategy),
         //Box::new(ArrayOfVarIntsStrategy),
         //Box::new(ArrayOfDeltaVarIntsStrategy),
-        Box::new(ArrayOfGammaCodedIntsStrategy),
-        Box::new(ArrayOfDeltaCodedIntsStrategy),
-        Box::new(VarIntRangeStrategy),
-        Box::new(BitSetStrategy),
+        Box::new(ArrayOfPrefixCodedIntsStrategy(GammaCode)),
+        //Box::new(ArrayOfPrefixCodedIntsStrategy(DeltaCode)),
+        //Box::new(ArrayOfPrefixCodedIntsStrategy(LevenshteinCode)),
+        //Box::new(ArrayOfPrefixCodedIntsStrategy(GolombRiceCode(128))),
+        Box::new(ArrayOfPrefixCodedRunsStrategy(GammaCode)),
+        //Box::new(ArrayOfPrefixCodedRunsStrategy(DeltaCode)),
+        //Box::new(ArrayOfPrefixCodedRunsStrategy(LevenshteinCode)),
+        //Box::new(FlipCodingStrategy(GammaCode)),
+        Box::new(FlipCodingStrategy2(GammaCode)),
+        //Box::new(FlipCodingStrategy(DeltaCode)),
+        //Box::new(FlipCodingStrategy(LevenshteinCode)),
+        //Box::new(VarIntRangeStrategy),
+        //Box::new(BitSetStrategy),
         Box::new(CompressedBitSetStrategy),
         Box::new(TripleDensityStrategy { elias_fano: false }),
         //Box::new(TripleDensityStrategy {elias_fano: true}),

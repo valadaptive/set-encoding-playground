@@ -5,7 +5,9 @@ use comfy_table::{Cell, Table, presets::UTF8_FULL};
 use set_encoding_playground::{
     corpus::{
         CorpusEntry, parse_google_fonts, parse_nam_files, parse_subset_slices_files,
-        synthetic_corpus,
+        synthetic_corpus, synthetic_corpus_clustered, synthetic_corpus_density_autocorr_grid,
+        synthetic_corpus_density_runlength_grid, synthetic_corpus_mixed, synthetic_corpus_runs,
+        synthetic_corpus_varying_autocorr,
     },
     strategy::{STRATEGIES, Strategy},
 };
@@ -45,12 +47,36 @@ fn main() {
                 .value_parser([
                     PossibleValue::new("nam-files")
                         .help("Sets of Unicode codepoints per language from .nam files. These contain a mix of extremely sparse (long gaps in coverage), extremely dense (long ranges of full coverage), and mixed-density data."),
-                    PossibleValue::new("synthetic")
-                        .help("Sets of random bits with increasing densities (0-100%)."),
                     PossibleValue::new("subset-slices")
                         .help("Sets of Unicode codepoints split by usage within each language from Google Fonts slicing strategies. Expected to be less dense than nam-files."),
                     PossibleValue::new("language-membership")
                         .help("Bitsets where density increases within each set. Tests performance with non-uniform density distribution."),
+                    PossibleValue::new("synthetic")
+                        .help("Sets of random bits with increasing densities (0-100%). Uniform random distribution."),
+                    PossibleValue::new("synthetic-clustered-weak")
+                        .help("Synthetic data with weak clustering (autocorrelation=0.5). Moderate runs of set/unset values."),
+                    PossibleValue::new("synthetic-clustered-strong")
+                        .help("Synthetic data with strong clustering (autocorrelation=0.9). Long runs of set/unset values."),
+                    PossibleValue::new("synthetic-clustered-extreme")
+                        .help("Synthetic data with extreme clustering (autocorrelation=0.99). Very long runs mimicking real-world patterns."),
+                    PossibleValue::new("synthetic-varying-autocorr-10")
+                        .help("Synthetic data at fixed 10% density with varying autocorrelation (0.0 to 0.99)."),
+                    PossibleValue::new("synthetic-varying-autocorr-50")
+                        .help("Synthetic data at fixed 50% density with varying autocorrelation (0.0 to 0.99)."),
+                    PossibleValue::new("synthetic-varying-autocorr-90")
+                        .help("Synthetic data at fixed 90% density with varying autocorrelation (0.0 to 0.99)."),
+                    PossibleValue::new("synthetic-grid")
+                        .help("2D grid of density × autocorrelation for heatmap/3D visualization."),
+                    PossibleValue::new("synthetic-grid-runlength")
+                        .help("2D grid of density × run-length for heatmap/3D visualization."),
+                    PossibleValue::new("synthetic-runs-small")
+                        .help("Synthetic data with small explicit clusters (avg run length=10)."),
+                    PossibleValue::new("synthetic-runs-medium")
+                        .help("Synthetic data with medium explicit clusters (avg run length=100)."),
+                    PossibleValue::new("synthetic-runs-large")
+                        .help("Synthetic data with large explicit clusters (avg run length=1000)."),
+                    PossibleValue::new("synthetic-mixed")
+                        .help("Synthetic data with mixed dense/sparse/medium regions mimicking real-world patterns."),
                 ])
                 .default_value("nam-files")
         )
@@ -60,10 +86,19 @@ fn main() {
                 .action(clap::ArgAction::SetTrue)
                 .help("Outputs the compressed sizes of the structures.")
         )
+        .arg(
+            Arg::new("cumulative")
+                .long("cumulative")
+                .action(clap::ArgAction::SetTrue)
+                .help("Outputs the accumulated sizes of the structures.")
+        )
         .get_matches();
     let display_compressed = matches.get_flag("compressed");
+    let display_cumulative = matches.get_flag("cumulative");
 
     let corpus_type = matches.get_one::<String>("corpus").unwrap();
+    let synthetic_corpus_len = 20000;
+    let num_samples = 50u32;
 
     let corpus_files = match corpus_type.as_str() {
         "nam-files" => {
@@ -71,12 +106,40 @@ fn main() {
             files.sort_by_key(|entry| entry.data.len());
             files
         }
-        "synthetic" => synthetic_corpus(6000),
         "subset-slices" => parse_subset_slices_files("corpus/subset_slices", None).unwrap(),
         "language-membership" => {
             let mut files = parse_google_fonts("corpus/google-fonts.json").unwrap();
             files.sort_by_key(|entry| entry.data.len());
             files
+        }
+        "synthetic" => synthetic_corpus(synthetic_corpus_len, num_samples),
+        "synthetic-clustered-weak" => {
+            synthetic_corpus_clustered(synthetic_corpus_len, 0.5, num_samples)
+        }
+        "synthetic-clustered-strong" => {
+            synthetic_corpus_clustered(synthetic_corpus_len, 0.9, num_samples)
+        }
+        "synthetic-clustered-extreme" => {
+            synthetic_corpus_clustered(synthetic_corpus_len, 0.99, num_samples)
+        }
+        "synthetic-varying-autocorr-10" => {
+            synthetic_corpus_varying_autocorr(synthetic_corpus_len, 0.10, num_samples)
+        }
+        "synthetic-varying-autocorr-50" => {
+            synthetic_corpus_varying_autocorr(synthetic_corpus_len, 0.50, num_samples)
+        }
+        "synthetic-varying-autocorr-90" => {
+            synthetic_corpus_varying_autocorr(synthetic_corpus_len, 0.90, num_samples)
+        }
+        "synthetic-grid" => synthetic_corpus_density_autocorr_grid(synthetic_corpus_len, 10, 10),
+        "synthetic-grid-runlength" => {
+            synthetic_corpus_density_runlength_grid(synthetic_corpus_len, 10, 10, 1000.0)
+        }
+        "synthetic-runs-small" => synthetic_corpus_runs(synthetic_corpus_len, 10.0, num_samples),
+        "synthetic-runs-medium" => synthetic_corpus_runs(synthetic_corpus_len, 100.0, num_samples),
+        "synthetic-runs-large" => synthetic_corpus_runs(synthetic_corpus_len, 1000.0, num_samples),
+        "synthetic-mixed" => {
+            synthetic_corpus_mixed(synthetic_corpus_len, 10, (50, 500), num_samples)
         }
         _ => unreachable!("Invalid corpus type"),
     };
@@ -84,6 +147,7 @@ fn main() {
     table.load_preset(UTF8_FULL);
     let mut sum = vec![0usize; STRATEGIES.len()];
     let mut sum_compressed = vec![0usize; STRATEGIES.len()];
+    let mut accumulated = vec![0usize; STRATEGIES.len()];
     table.set_header(std::iter::once("").chain(STRATEGIES.iter().map(|s| s.name())));
     let mut corpus_results = Vec::new();
     for CorpusEntry { name, data } in &corpus_files {
@@ -96,13 +160,20 @@ fn main() {
             *sum_dst += result.encoded.len();
             *sum_compressed_dst += result.compressed.len();
         }
-        table.add_row(std::iter::once(name.clone()).chain(results.iter().map(|r| {
-            if display_compressed {
-                r.compressed.len().to_string()
-            } else {
-                r.encoded.len().to_string()
-            }
-        })));
+        table.add_row(std::iter::once(name.clone()).chain(
+            results.iter().zip(accumulated.iter_mut()).map(|(r, acc)| {
+                let mut len = if display_compressed {
+                    r.compressed.len()
+                } else {
+                    r.encoded.len()
+                };
+                if display_cumulative {
+                    *acc += len;
+                    len = *acc;
+                }
+                len.to_string()
+            }),
+        ));
         corpus_results.push(results);
     }
     table.add_row(
@@ -120,7 +191,7 @@ fn main() {
         .map(|row| {
             row.cell_iter()
                 .map(Cell::content)
-                .map(|cell| cell.escape_default().to_string())
+                .map(|cell| format!("\"{}\"", cell.escape_default().to_string()))
                 .collect::<Vec<_>>()
                 .join(",")
         })
