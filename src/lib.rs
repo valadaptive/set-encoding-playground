@@ -50,7 +50,7 @@ pub struct Ranges<I: Iterator<Item = u32>> {
 }
 
 impl<I: Iterator<Item = u32>> Ranges<I> {
-    fn new(iter: impl IntoIterator<Item = u32, IntoIter = I>) -> Self {
+    pub fn new(iter: impl IntoIterator<Item = u32, IntoIter = I>) -> Self {
         Self {
             iter: iter.into_iter().peekable(),
         }

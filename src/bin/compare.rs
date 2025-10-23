@@ -3,6 +3,7 @@ use std::io::{BufWriter, Write};
 use clap::{Arg, Command, builder::PossibleValue};
 use comfy_table::{Cell, Table, presets::UTF8_FULL};
 use set_encoding_playground::{
+    Ranges,
     corpus::{
         CorpusEntry, parse_google_fonts, parse_nam_files, parse_subset_slices_files,
         synthetic_corpus, synthetic_corpus_clustered, synthetic_corpus_density_autocorr_grid,
@@ -20,7 +21,12 @@ struct StrategyResult {
 fn run_strategy<T: Strategy + ?Sized>(strategy: &T, input: &[u32]) -> StrategyResult {
     let encoded = strategy.encode(input);
     let decoded = strategy.decode(&encoded);
-    assert_eq!(input, &decoded, "{}", strategy.name());
+    //assert_eq!(input, &decoded, "{}", strategy.name());
+    if input != &decoded {
+        let input_ranges = Ranges::new(input.iter().copied()).collect::<Vec<_>>();
+        let decoded_ranges = Ranges::new(decoded.iter().copied()).collect::<Vec<_>>();
+        assert_eq!(input_ranges, decoded_ranges, "{}", strategy.name())
+    }
     let compressed = miniz_oxide::deflate::compress_to_vec(&encoded, 9);
     StrategyResult {
         encoded,

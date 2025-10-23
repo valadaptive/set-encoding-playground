@@ -103,7 +103,7 @@ pub trait PrefixCode {
 }
 
 #[derive(Clone, Copy)]
-struct GammaCode;
+pub struct GammaCode;
 impl PrefixCode for GammaCode {
     fn encode(&self, x: u32, output: &mut BitVec<u8, Msb0>) {
         gamma_encode(x, output);
@@ -344,7 +344,7 @@ impl Strategy for VarIntRangeStrategy {
     }
 }
 
-struct BitSetStrategy;
+pub struct BitSetStrategy;
 impl Strategy for BitSetStrategy {
     fn name(&self) -> &'static str {
         "plain bitset"
@@ -378,7 +378,7 @@ impl Strategy for BitSetStrategy {
     }
 }
 
-struct CompressedBitSetStrategy;
+pub struct CompressedBitSetStrategy;
 impl Strategy for CompressedBitSetStrategy {
     fn name(&self) -> &'static str {
         "zlib'd bitset"
@@ -393,7 +393,7 @@ impl Strategy for CompressedBitSetStrategy {
     }
 }
 
-struct TripleDensityStrategy {
+pub struct TripleDensityStrategy {
     elias_fano: bool,
 }
 impl Strategy for TripleDensityStrategy {
@@ -553,48 +553,43 @@ impl Strategy for TripleDensityStrategy {
     }
 }
 
-pub struct FlipCodingStrategy<T: PrefixCode>(T);
+pub struct FlipCodingStrategy<T: PrefixCode>(pub T);
 impl<T: PrefixCode> FlipCodingStrategy<T> {
     fn encode(&self, items: &[u32]) -> Vec<u8> {
         let mut bits = BitVec::<u8, Msb0>::new();
 
-        /*let mut prev = u32::MAX - 1;
-        dbg!(Ranges::new(items.iter().copied()).flat_map(|range| {
-            let zeroes = range.start().wrapping_sub(prev) - 1;
-            let ones = range.end() - range.start() + 1;
-            prev = *range.end();
-            [zeroes, ones]
-        }).collect::<Vec<_>>());*/
-
-        let mut prev = u32::MAX - 2;
-        let mut run_lengths = Ranges::new(items.iter().copied())
+        let mut prev = u32::MAX;
+        let mut run_iter = Ranges::new(items.iter().copied())
             .flat_map(|range| {
                 let zeroes = range.start().wrapping_sub(prev) - 1;
                 let ones = range.end() - range.start() + 1;
                 prev = *range.end();
                 [zeroes, ones]
-            })
-            .peekable();
+            });
+
+        let mut in_sync = true;
+        let mut remaining = 0;
 
         loop {
-            let Some(run) = run_lengths.next() else {
-                break;
-            };
-
-            let next_run = run_lengths.peek().copied();
-            let erased_a_one = if next_run == Some(1) {
-                // skip the implicit 1
-                run_lengths.next();
-                true
+            if remaining == 0 {
+                let Some(next_rem) = run_iter.next() else {
+                    break;
+                };
+                remaining = next_rem;
             } else {
-                false
-            };
+                in_sync = !in_sync;
+            }
 
-            if erased_a_one {
-                self.0.encode(run + 1, &mut bits);
+            if in_sync {
+                self.0.encode(remaining + 1, &mut bits);
+
+                let Some(next_rem) = run_iter.next() else {
+                    break;
+                };
+                remaining = next_rem - 1;
             } else {
                 self.0.encode(1, &mut bits);
-                self.0.encode(run, &mut bits);
+                remaining -= 1;
             }
         }
 
@@ -602,42 +597,37 @@ impl<T: PrefixCode> FlipCodingStrategy<T> {
     }
 
     fn decode(&self, input: &[u8]) -> Vec<u32> {
-        let mut dest = Vec::new();
-        let mut input = BitSlice::<u8, Msb0>::from_slice(input);
-        let mut prev = u32::MAX - 2;
+        if input.is_empty() {
+            return Vec::new();
+        }
 
-        let mut run_lengths = Vec::new();
+        let mut input_bits = BitSlice::<u8, Msb0>::from_slice(input);
+        let mut cur_symbol = CurSymbol::Zero;
+        let mut first = true;
+        let mut pos = 0u32;
+        let mut result = Vec::new();
 
-        let mut runs = std::iter::from_fn(|| self.0.decode(&mut input)).peekable();
-        loop {
-            let Some(run) = runs.next() else {
-                break;
-            };
-
-            if run == 1 {
-                let tail = runs.next().unwrap();
-                run_lengths.push(tail);
+        while let Some(dist) = self.0.decode(&mut input_bits) {
+            // Process dist bits of current symbol, then flip one bit
+            if cur_symbol == CurSymbol::Zero {
+                // Skip dist zeros, then we have 1 one at position pos+dist
+                result.push(pos + dist - 1);
+                pos += dist;
             } else {
-                run_lengths.push(run - 1);
-                run_lengths.push(1);
+                // We have dist ones starting at pos, then 1 zero
+                for i in 0..dist - 1 {
+                    result.push(pos + i);
+                }
+                pos += dist;
             }
+
+            if dist == 1 && !first {
+                cur_symbol = cur_symbol.flip();
+            }
+            first = false;
         }
 
-        //dbg!(&run_lengths);
-
-        let mut run_lengths = run_lengths.iter();
-        loop {
-            let Some(run_of_zeroes) = run_lengths.next() else {
-                break;
-            };
-            let run_of_ones = run_lengths.next().copied().unwrap_or(1);
-            let start = run_of_zeroes.wrapping_add(prev) + 1;
-            let end = start + run_of_ones - 1;
-            dest.extend(start..=end);
-            prev = end;
-        }
-
-        dest
+        result
     }
 }
 
@@ -654,7 +644,6 @@ impl Strategy for FlipCodingStrategy<GammaCode> {
         self.decode(input)
     }
 }
-
 impl Strategy for FlipCodingStrategy<DeltaCode> {
     fn name(&self) -> &'static str {
         "flip coding (delta)"
@@ -668,7 +657,6 @@ impl Strategy for FlipCodingStrategy<DeltaCode> {
         self.decode(input)
     }
 }
-
 impl Strategy for FlipCodingStrategy<LevenshteinCode> {
     fn name(&self) -> &'static str {
         "flip coding (levenshtein)"
@@ -698,7 +686,7 @@ impl CurSymbol {
     }
 }
 
-pub struct FlipCodingStrategy2<T: PrefixCode + Copy>(T);
+pub struct FlipCodingStrategy2<T: PrefixCode + Copy>(pub T);
 impl<T: PrefixCode + Copy> FlipCodingStrategy2<T> {
     fn encode(&self, items: &[u32]) -> Vec<u8> {
         if items.is_empty() {
@@ -711,17 +699,19 @@ impl<T: PrefixCode + Copy> FlipCodingStrategy2<T> {
         let mut bitset = bitset.as_bitslice();
         let mut out_bits = BitVec::<u8, Msb0>::new();
         let mut cur_symbol = CurSymbol::Zero;
+        let mut first = true;
         while !bitset.is_empty() {
             let dist = if cur_symbol == CurSymbol::Zero {
                 bitset.leading_zeros()
             } else {
                 bitset.leading_ones()
             };
-            if dist == 0 {
+            if dist == 0 && !first {
                 cur_symbol = cur_symbol.flip();
             }
             bitset = &bitset[(dist + 1).min(bitset.len())..];
             self.0.encode(dist as u32 + 1, &mut out_bits);
+            first = false;
         }
 
         out_bits.into_vec()
@@ -734,6 +724,7 @@ impl<T: PrefixCode + Copy> FlipCodingStrategy2<T> {
         let mut bitset = BitVec::<u8, Lsb0>::new();
         let mut input = BitSlice::from_slice(input);
         let mut cur_symbol = CurSymbol::Zero;
+        let mut first = true;
         loop {
             let Some(mut dist) = self.0.decode(&mut input) else {
                 break;
@@ -747,9 +738,10 @@ impl<T: PrefixCode + Copy> FlipCodingStrategy2<T> {
                 bitset.resize(start + dist as usize + 1, true);
                 bitset.set(start + dist as usize, false);
             }
-            if dist == 0 {
+            if dist == 0 && !first {
                 cur_symbol = cur_symbol.flip();
             }
+            first = false;
         }
 
         let mut dest = Vec::new();
@@ -812,8 +804,8 @@ pub static STRATEGIES: LazyLock<Vec<Box<dyn Strategy + Send + Sync>>> = LazyLock
         Box::new(ArrayOfPrefixCodedRunsStrategy(GammaCode)),
         //Box::new(ArrayOfPrefixCodedRunsStrategy(DeltaCode)),
         //Box::new(ArrayOfPrefixCodedRunsStrategy(LevenshteinCode)),
-        //Box::new(FlipCodingStrategy(GammaCode)),
-        Box::new(FlipCodingStrategy2(GammaCode)),
+        Box::new(FlipCodingStrategy(GammaCode)),
+        //Box::new(FlipCodingStrategy2(GammaCode)),
         //Box::new(FlipCodingStrategy(DeltaCode)),
         //Box::new(FlipCodingStrategy(LevenshteinCode)),
         //Box::new(VarIntRangeStrategy),
@@ -821,6 +813,6 @@ pub static STRATEGIES: LazyLock<Vec<Box<dyn Strategy + Send + Sync>>> = LazyLock
         Box::new(CompressedBitSetStrategy),
         Box::new(TripleDensityStrategy { elias_fano: false }),
         //Box::new(TripleDensityStrategy {elias_fano: true}),
-        Box::new(EliasFanoStrategy),
+        //Box::new(EliasFanoStrategy),
     ]
 });

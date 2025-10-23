@@ -1,0 +1,85 @@
+use bitvec::{order::Msb0, slice::BitSlice};
+use set_encoding_playground::{corpus::synthetic_corpus, strategy::{FlipCodingStrategy, FlipCodingStrategy2, GammaCode, PrefixCode, Strategy}, Ranges};
+
+fn compare(nums: &[u32]) {
+    let strategy = FlipCodingStrategy2(GammaCode);
+    let flip_coded = strategy.encode(&nums);
+    let flip_runs = {
+        let mut dest = Vec::new();
+        let mut flip_coded = BitSlice::<u8, Msb0>::from_slice(flip_coded.as_slice());
+        while let Some(n) = GammaCode.decode(&mut flip_coded) {
+            dest.push(n);
+        }
+        dest
+    };
+
+    let strategy_broken = FlipCodingStrategy(GammaCode);
+    let flip_coded = strategy_broken.encode(&nums);
+    let flip_runs_broken = {
+        let mut dest = Vec::new();
+        let mut flip_coded = BitSlice::<u8, Msb0>::from_slice(flip_coded.as_slice());
+        while let Some(n) = GammaCode.decode(&mut flip_coded) {
+            dest.push(n);
+        }
+        dest
+    };
+
+    if flip_runs != flip_runs_broken {
+        let mut prev = u32::MAX;
+        let run_lengths = Ranges::new(nums.iter().copied())
+            .flat_map(|range| {
+                let zeroes = range.start().wrapping_sub(prev) - 1;
+                let ones = range.end() - range.start() + 1;
+                prev = *range.end();
+                [zeroes, ones]
+            }).collect::<Vec<_>>();
+        dbg!(run_lengths);
+    }
+
+    assert_eq!(&flip_runs, &flip_runs_broken);
+}
+
+fn main() {
+    let args = std::env::args().collect::<Vec<_>>();
+    let nums = args[1..].iter().map(|n| n.parse::<u32>().unwrap()).collect::<Vec<_>>();
+
+    let strategy = FlipCodingStrategy2(GammaCode);
+    let flip_coded = strategy.encode(&nums);
+    let flip_runs = {
+        let mut dest = Vec::new();
+        let mut flip_coded = BitSlice::<u8, Msb0>::from_slice(flip_coded.as_slice());
+        while let Some(n) = GammaCode.decode(&mut flip_coded) {
+            dest.push(n);
+        }
+        dest
+    };
+
+    let strategy_broken = FlipCodingStrategy(GammaCode);
+    let flip_coded = strategy_broken.encode(&nums);
+    let flip_runs_broken = {
+        let mut dest = Vec::new();
+        let mut flip_coded = BitSlice::<u8, Msb0>::from_slice(flip_coded.as_slice());
+        while let Some(n) = GammaCode.decode(&mut flip_coded) {
+            dest.push(n);
+        }
+        dest
+    };
+
+    let mut prev = u32::MAX;
+    let run_lengths = Ranges::new(nums.iter().copied())
+        .flat_map(|range| {
+            let zeroes = range.start().wrapping_sub(prev) - 1;
+            let ones = range.end() - range.start() + 1;
+            prev = *range.end();
+            [zeroes, ones]
+        }).collect::<Vec<_>>();
+
+    dbg!(&nums);
+    dbg!(&run_lengths);
+    dbg!(&flip_runs);
+    dbg!(&flip_runs_broken);
+
+    for corpus_entry in synthetic_corpus(20, 500) {
+        compare(&corpus_entry.data);
+    }
+}

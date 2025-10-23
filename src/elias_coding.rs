@@ -436,6 +436,24 @@ mod tests {
     }
 
     #[test]
+    fn test_levenshtein_size() {
+        let value_sizes = vec![
+            (0, 1),
+            (1, 2),
+            (2, 4),
+            (3, 4),
+            (12, 8),
+            (16, 12),
+        ];
+
+        for &(value, size) in &value_sizes {
+            let mut bits = BitVec::<u8, Msb0>::new();
+            levenshtein_encode(value, &mut bits);
+            assert_eq!(bits.len(), size, "{}", value);
+        }
+    }
+
+    #[test]
     fn test_levenshtein_various_sizes() {
         let mut bits = BitVec::<u8, Msb0>::new();
         let values = vec![1, 2, 3, 4, 5, 10, 15, 100, 255, 256, 1000];
