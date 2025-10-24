@@ -37,6 +37,10 @@ fn compare(nums: &[u32]) {
     }
 
     assert_eq!(&flip_runs, &flip_runs_broken);
+
+    let ranges = Ranges::new(nums.iter().copied()).collect::<Vec<_>>();
+    let decoded_ranges = strategy_broken.decode_ranges(&flip_coded);
+    assert_eq!(&ranges, &decoded_ranges);
 }
 
 fn main() {
@@ -79,7 +83,9 @@ fn main() {
     dbg!(&flip_runs);
     dbg!(&flip_runs_broken);
 
-    for corpus_entry in synthetic_corpus(20, 500) {
-        compare(&corpus_entry.data);
+    if nums.is_empty() {
+        for corpus_entry in synthetic_corpus(20, 500) {
+            compare(&corpus_entry.data);
+        }
     }
 }

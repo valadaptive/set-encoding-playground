@@ -1,4 +1,4 @@
-use std::{collections::BTreeSet, io::Write, sync::LazyLock};
+use std::{collections::BTreeSet, io::Write, ops::RangeInclusive, sync::LazyLock};
 
 use bitvec::{
     order::{Lsb0, Msb0},
@@ -556,7 +556,6 @@ impl Strategy for TripleDensityStrategy {
 pub struct FlipCodingStrategy<T: PrefixCode>(pub T);
 impl<T: PrefixCode> FlipCodingStrategy<T> {
     fn encode(&self, items: &[u32]) -> Vec<u8> {
-        let mut bits = BitVec::<u8, Msb0>::new();
 
         let mut prev = u32::MAX;
         let mut run_iter = Ranges::new(items.iter().copied())
@@ -567,19 +566,21 @@ impl<T: PrefixCode> FlipCodingStrategy<T> {
                 [zeroes, ones]
             });
 
+        // Initialize from first run
+        let Some(mut remaining) = run_iter.next() else {
+            return Vec::new();
+        };
         let mut in_sync = true;
-        let mut remaining = 0;
 
+        // Handle potential zero-length first run (only possible at start)
+        if remaining == 0 {
+            in_sync = false;
+            let next_rem = run_iter.next().expect("There should be an even number of run lengths");
+            remaining = next_rem;
+        }
+
+        let mut bits = BitVec::<u8, Msb0>::new();
         loop {
-            if remaining == 0 {
-                let Some(next_rem) = run_iter.next() else {
-                    break;
-                };
-                remaining = next_rem;
-            } else {
-                in_sync = !in_sync;
-            }
-
             if in_sync {
                 self.0.encode(remaining + 1, &mut bits);
 
@@ -590,6 +591,15 @@ impl<T: PrefixCode> FlipCodingStrategy<T> {
             } else {
                 self.0.encode(1, &mut bits);
                 remaining -= 1;
+            }
+
+            if remaining == 0 {
+                let Some(next_rem) = run_iter.next() else {
+                    break;
+                };
+                remaining = next_rem;
+            } else {
+                in_sync = !in_sync;
             }
         }
 
@@ -603,7 +613,6 @@ impl<T: PrefixCode> FlipCodingStrategy<T> {
 
         let mut input_bits = BitSlice::<u8, Msb0>::from_slice(input);
         let mut cur_symbol = CurSymbol::Zero;
-        let mut first = true;
         let mut pos = 0u32;
         let mut result = Vec::new();
 
@@ -621,10 +630,81 @@ impl<T: PrefixCode> FlipCodingStrategy<T> {
                 pos += dist;
             }
 
-            if dist == 1 && !first {
+            if dist == 1 {
                 cur_symbol = cur_symbol.flip();
             }
-            first = false;
+        }
+
+        result
+    }
+
+    pub fn decode_ranges(&self, input: &[u8]) -> Vec<RangeInclusive<u32>> {
+        if input.is_empty() {
+            return Vec::new();
+        }
+
+        let mut input_bits = BitSlice::<u8, Msb0>::from_slice(input);
+        let mut cur_symbol = CurSymbol::Zero;
+        let mut pos = 0u32;
+        let mut result: Vec<RangeInclusive<u32>> = Vec::new();
+        let mut current_range: Option<RangeInclusive<u32>> = None;
+
+        while let Some(dist) = self.0.decode(&mut input_bits) {
+            // Process dist bits of current symbol, then flip one bit
+            if cur_symbol == CurSymbol::Zero {
+                // Skip dist zeros, then we have 1 one at position pos+dist
+                let new_pos = pos + dist - 1;
+
+                // Check if we can extend the current range
+                match current_range {
+                    Some(ref range) if *range.end() + 1 == new_pos => {
+                        // Extend the current range
+                        current_range = Some(*range.start()..=new_pos);
+                    }
+                    Some(range) => {
+                        // Push the previous range and start a new one
+                        result.push(range);
+                        current_range = Some(new_pos..=new_pos);
+                    }
+                    None => {
+                        // Start the first range
+                        current_range = Some(new_pos..=new_pos);
+                    }
+                }
+            } else {
+                // We have dist ones starting at pos, then 1 zero
+                if dist > 1 {
+                    let range_start = pos;
+                    let range_end = pos + dist - 2;
+
+                    // Check if we can extend the current range
+                    match current_range {
+                        Some(ref range) if *range.end() + 1 == range_start => {
+                            // Extend the current range
+                            current_range = Some(*range.start()..=range_end);
+                        }
+                        Some(range) => {
+                            // Push the previous range and start a new one
+                            result.push(range);
+                            current_range = Some(range_start..=range_end);
+                        }
+                        None => {
+                            unreachable!();
+                        }
+                    }
+                }
+            }
+
+            pos += dist;
+
+            if dist == 1 {
+                cur_symbol = cur_symbol.flip();
+            }
+        }
+
+        // Push the final range if it exists
+        if let Some(range) = current_range {
+            result.push(range);
         }
 
         result
@@ -699,7 +779,7 @@ impl<T: PrefixCode + Copy> FlipCodingStrategy2<T> {
         let mut bitset = bitset.as_bitslice();
         let mut out_bits = BitVec::<u8, Msb0>::new();
         let mut cur_symbol = CurSymbol::Zero;
-        let mut first = true;
+        let mut first = false;
         while !bitset.is_empty() {
             let dist = if cur_symbol == CurSymbol::Zero {
                 bitset.leading_zeros()
@@ -724,7 +804,7 @@ impl<T: PrefixCode + Copy> FlipCodingStrategy2<T> {
         let mut bitset = BitVec::<u8, Lsb0>::new();
         let mut input = BitSlice::from_slice(input);
         let mut cur_symbol = CurSymbol::Zero;
-        let mut first = true;
+        let mut first = false;
         loop {
             let Some(mut dist) = self.0.decode(&mut input) else {
                 break;
