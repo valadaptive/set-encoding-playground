@@ -647,64 +647,48 @@ impl<T: PrefixCode> FlipCodingStrategy<T> {
         let mut cur_symbol = CurSymbol::Zero;
         let mut pos = 0u32;
         let mut result: Vec<RangeInclusive<u32>> = Vec::new();
-        let mut current_range: Option<RangeInclusive<u32>> = None;
+        let mut current_run_start: Option<u32> = None;
 
         while let Some(dist) = self.0.decode(&mut input_bits) {
-            // Process dist bits of current symbol, then flip one bit
-            if cur_symbol == CurSymbol::Zero {
-                // Skip dist zeros, then we have 1 one at position pos+dist
-                let new_pos = pos + dist - 1;
+            // dist represents: dist-1 bits of cur_symbol, then 1 flipped bit
+            let run_length = dist - 1;
 
-                // Check if we can extend the current range
-                match current_range {
-                    Some(ref range) if *range.end() + 1 == new_pos => {
-                        // Extend the current range
-                        current_range = Some(*range.start()..=new_pos);
+            // Process run of current symbol
+            if run_length > 0 {
+                if cur_symbol == CurSymbol::One {
+                    // We have a run of ones - track or extend it
+                    if current_run_start.is_none() {
+                        current_run_start = Some(pos);
                     }
-                    Some(range) => {
-                        // Push the previous range and start a new one
-                        result.push(range);
-                        current_range = Some(new_pos..=new_pos);
-                    }
-                    None => {
-                        // Start the first range
-                        current_range = Some(new_pos..=new_pos);
-                    }
+                } else if let Some(start) = current_run_start {
+                    // We have zeros but there was a pending run of ones - emit it
+                    result.push(start..=pos - 1);
+                    current_run_start = None;
                 }
-            } else {
-                // We have dist ones starting at pos, then 1 zero
-                if dist > 1 {
-                    let range_start = pos;
-                    let range_end = pos + dist - 2;
-
-                    // Check if we can extend the current range
-                    match current_range {
-                        Some(ref range) if *range.end() + 1 == range_start => {
-                            // Extend the current range
-                            current_range = Some(*range.start()..=range_end);
-                        }
-                        Some(range) => {
-                            // Push the previous range and start a new one
-                            result.push(range);
-                            current_range = Some(range_start..=range_end);
-                        }
-                        None => {
-                            unreachable!();
-                        }
-                    }
-                }
+                pos += run_length;
             }
 
-            pos += dist;
+            // Process the flipped bit
+            if cur_symbol == CurSymbol::Zero {
+                // Flipping to One - start or continue tracking
+                if current_run_start.is_none() {
+                    current_run_start = Some(pos);
+                }
+            } else if let Some(start) = current_run_start {
+                // Flipping to Zero - emit the pending run (ends before this zero)
+                result.push(start..=pos - 1);
+                current_run_start = None;
+            }
+            pos += 1;
 
             if dist == 1 {
                 cur_symbol = cur_symbol.flip();
             }
         }
 
-        // Push the final range if it exists
-        if let Some(range) = current_range {
-            result.push(range);
+        // Emit any pending run
+        if let Some(start) = current_run_start {
+            result.push(start..=pos - 1);
         }
 
         result
