@@ -651,10 +651,9 @@ impl<T: PrefixCode> FlipCodingStrategy<T> {
 
         while let Some(dist) = self.0.decode(&mut input_bits) {
             // dist represents: dist-1 bits of cur_symbol, then 1 flipped bit
-            let run_length = dist - 1;
 
             // Process run of current symbol
-            if run_length > 0 {
+            if dist > 1 {
                 if cur_symbol == CurSymbol::One {
                     // We have a run of ones - track or extend it
                     if current_run_start.is_none() {
@@ -665,7 +664,7 @@ impl<T: PrefixCode> FlipCodingStrategy<T> {
                     result.push(start..=pos - 1);
                     current_run_start = None;
                 }
-                pos += run_length;
+                pos += dist - 1;
             }
 
             // Process the flipped bit
