@@ -24,23 +24,27 @@ fn compare(nums: &[u32]) {
         dest
     };
 
+    let mut prev = u32::MAX;
+    let run_lengths = Ranges::new(nums.iter().copied())
+        .flat_map(|range| {
+            let zeroes = range.start().wrapping_sub(prev) - 1;
+            let ones = range.end() - range.start() + 1;
+            prev = *range.end();
+            [zeroes, ones]
+        }).collect::<Vec<_>>();
+
     if flip_runs != flip_runs_broken {
-        let mut prev = u32::MAX;
-        let run_lengths = Ranges::new(nums.iter().copied())
-            .flat_map(|range| {
-                let zeroes = range.start().wrapping_sub(prev) - 1;
-                let ones = range.end() - range.start() + 1;
-                prev = *range.end();
-                [zeroes, ones]
-            }).collect::<Vec<_>>();
-        dbg!(run_lengths);
+        dbg!(&run_lengths);
     }
 
     assert_eq!(&flip_runs, &flip_runs_broken);
 
     let ranges = Ranges::new(nums.iter().copied()).collect::<Vec<_>>();
     let decoded_ranges = strategy_broken.decode_ranges(&flip_coded);
-    assert_eq!(&ranges, &decoded_ranges);
+    assert_eq!(&ranges, &decoded_ranges, "expected {ranges:?}, got {decoded_ranges:?}");
+
+    let decoded_run_lengths = strategy_broken.decode_run_lengths(&flip_coded);
+    assert_eq!(&run_lengths, &decoded_run_lengths, "expected {run_lengths:?}, got {decoded_run_lengths:?} (encoded as {flip_runs_broken:?})");
 }
 
 fn main() {
@@ -77,9 +81,11 @@ fn main() {
             prev = *range.end();
             [zeroes, ones]
         }).collect::<Vec<_>>();
+    let decoded_run_lengths = strategy_broken.decode_run_lengths(&flip_coded);
 
     dbg!(&nums);
     dbg!(&run_lengths);
+    dbg!(&decoded_run_lengths);
     dbg!(&flip_runs);
     dbg!(&flip_runs_broken);
 

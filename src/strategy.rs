@@ -693,6 +693,57 @@ impl<T: PrefixCode> FlipCodingStrategy<T> {
 
         result
     }
+
+    pub fn decode_run_lengths(&self, input: &[u8]) -> Vec<u32> {
+        if input.is_empty() {
+            return Vec::new();
+        }
+
+        let mut input_bits = BitSlice::<u8, Msb0>::from_slice(input);
+        let mut result: Vec<u32> = Vec::new();
+
+        let mut current_run = u32::MAX;
+        let mut prev_flipped = true;
+
+        while let Some(dist) = self.0.decode(&mut input_bits) {
+            match (dist == 1, prev_flipped) {
+                (false, false) => {
+                    // We aren't flipping here, nor did we flip previously.
+                    result.push(current_run);
+                    result.push(1);
+                    current_run = dist - 1;
+                }
+                (false, true) => {
+                    // This is a run following a flip.
+                    current_run = current_run.wrapping_add(dist);
+                }
+                (true, false) => {
+                    result.push(current_run);
+                    current_run = 1;
+                }
+                (true, true) => {
+                    result.push(current_run.wrapping_add(1));
+                    current_run = 0;
+                }
+            }
+
+            // Track whether we flipped for next iteration
+            prev_flipped = dist == 1;
+        }
+
+        // Push the final run
+        if prev_flipped {
+            current_run += 1;
+        }
+        result.push(current_run);
+
+        // Ensure even length
+        if result.len() % 2 == 1 {
+            result.push(1);
+        }
+
+        result
+    }
 }
 
 impl Strategy for FlipCodingStrategy<GammaCode> {

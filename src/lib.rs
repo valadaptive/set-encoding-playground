@@ -67,6 +67,7 @@ impl<I: Iterator<Item = u32>> Iterator for Ranges<I> {
             let Some(next) = self.iter.peek().copied() else {
                 return Some(start..=prev);
             };
+            assert!(next > prev, "Values should be strictly increasing, but {next} followed {prev}");
             if next != prev + 1 {
                 return Some(start..=prev);
             }
