@@ -700,41 +700,39 @@ impl<T: PrefixCode> FlipCodingStrategy<T> {
 
         let mut input_bits = BitSlice::<u8, Msb0>::from_slice(input);
         let mut result: Vec<u32> = Vec::new();
-
-        let mut current_run = u32::MAX;
+        let mut accumulator = u32::MAX; // Will become 0 on first add
         let mut prev_flipped = true;
 
-        while let Some(dist) = self.0.decode(&mut input_bits) {
-            match (dist == 1, prev_flipped) {
-                (false, false) => {
-                    // We aren't flipping here, nor did we flip previously.
-                    result.push(current_run);
-                    result.push(1);
-                    current_run = dist - 1;
-                }
-                (false, true) => {
-                    // This is a run following a flip.
-                    current_run = current_run.wrapping_add(dist);
-                }
-                (true, false) => {
-                    result.push(current_run);
-                    current_run = 1;
-                }
-                (true, true) => {
-                    result.push(current_run.wrapping_add(1));
-                    current_run = 0;
-                }
+        loop {
+            // Decode next distance
+            let Some(dist) = self.0.decode(&mut input_bits) else {
+                break;
+            };
+            let flipped = dist == 1;
+
+            // Two non-flips in a row: gap case
+            if !flipped && !prev_flipped {
+                result.push(1);
+
+                accumulator = dist - 1;
+            } else {
+                // Accumulate the current distance
+                accumulator = accumulator.wrapping_add(dist);
             }
 
-            // Track whether we flipped for next iteration
-            prev_flipped = dist == 1;
+            // Emit if we just finished a run
+            if prev_flipped || !flipped {
+                result.push(accumulator);
+                accumulator = 0;
+            }
+
+            prev_flipped = flipped;
         }
 
-        // Push the final run
+        // No more data - emit final accumulated run if we haven't just emitted
         if prev_flipped {
-            current_run += 1;
+            result.push(accumulator.wrapping_add(1));
         }
-        result.push(current_run);
 
         // Ensure even length
         if result.len() % 2 == 1 {
