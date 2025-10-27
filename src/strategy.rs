@@ -556,15 +556,13 @@ impl Strategy for TripleDensityStrategy {
 pub struct FlipCodingStrategy<T: PrefixCode>(pub T);
 impl<T: PrefixCode> FlipCodingStrategy<T> {
     fn encode(&self, items: &[u32]) -> Vec<u8> {
-
         let mut prev = u32::MAX;
-        let mut run_iter = Ranges::new(items.iter().copied())
-            .flat_map(|range| {
-                let zeroes = range.start().wrapping_sub(prev) - 1;
-                let ones = range.end() - range.start() + 1;
-                prev = *range.end();
-                [zeroes, ones]
-            });
+        let mut run_iter = Ranges::new(items.iter().copied()).flat_map(|range| {
+            let zeroes = range.start().wrapping_sub(prev) - 1;
+            let ones = range.end() - range.start() + 1;
+            prev = *range.end();
+            [zeroes, ones]
+        });
 
         // Initialize from first run
         let Some(mut remaining) = run_iter.next() else {
@@ -575,7 +573,9 @@ impl<T: PrefixCode> FlipCodingStrategy<T> {
         // Handle potential zero-length first run (only possible at start)
         if remaining == 0 {
             in_sync = false;
-            let next_rem = run_iter.next().expect("There should be an even number of run lengths");
+            let next_rem = run_iter
+                .next()
+                .expect("There should be an even number of run lengths");
             remaining = next_rem;
         }
 

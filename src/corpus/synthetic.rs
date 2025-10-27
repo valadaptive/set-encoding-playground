@@ -1,6 +1,6 @@
+use super::CorpusEntry;
 use bitvec::{order::Lsb0, vec::BitVec};
 use rand::prelude::*;
-use super::CorpusEntry;
 
 /// Generate a single synthetic dataset with uniform random distribution.
 ///

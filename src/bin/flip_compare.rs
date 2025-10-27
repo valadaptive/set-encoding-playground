@@ -1,5 +1,9 @@
 use bitvec::{order::Msb0, slice::BitSlice};
-use set_encoding_playground::{corpus::synthetic::synthetic_corpus, strategy::{FlipCodingStrategy, FlipCodingStrategy2, GammaCode, PrefixCode, Strategy}, Ranges};
+use set_encoding_playground::{
+    Ranges,
+    corpus::synthetic::synthetic_corpus,
+    strategy::{FlipCodingStrategy, FlipCodingStrategy2, GammaCode, PrefixCode, Strategy},
+};
 
 fn compare(nums: &[u32]) {
     let strategy = FlipCodingStrategy2(GammaCode);
@@ -31,7 +35,8 @@ fn compare(nums: &[u32]) {
             let ones = range.end() - range.start() + 1;
             prev = *range.end();
             [zeroes, ones]
-        }).collect::<Vec<_>>();
+        })
+        .collect::<Vec<_>>();
 
     if flip_runs != flip_runs_broken {
         dbg!(&run_lengths);
@@ -41,15 +46,24 @@ fn compare(nums: &[u32]) {
 
     let ranges = Ranges::new(nums.iter().copied()).collect::<Vec<_>>();
     let decoded_ranges = strategy_broken.decode_ranges(&flip_coded);
-    assert_eq!(&ranges, &decoded_ranges, "expected {ranges:?}, got {decoded_ranges:?}");
+    assert_eq!(
+        &ranges, &decoded_ranges,
+        "expected {ranges:?}, got {decoded_ranges:?}"
+    );
 
     let decoded_run_lengths = strategy_broken.decode_run_lengths(&flip_coded);
-    assert_eq!(&run_lengths, &decoded_run_lengths, "expected {run_lengths:?}, got {decoded_run_lengths:?} (encoded as {flip_runs_broken:?})");
+    assert_eq!(
+        &run_lengths, &decoded_run_lengths,
+        "expected {run_lengths:?}, got {decoded_run_lengths:?} (encoded as {flip_runs_broken:?})"
+    );
 }
 
 fn main() {
     let args = std::env::args().collect::<Vec<_>>();
-    let nums = args[1..].iter().map(|n| n.parse::<u32>().unwrap()).collect::<Vec<_>>();
+    let nums = args[1..]
+        .iter()
+        .map(|n| n.parse::<u32>().unwrap())
+        .collect::<Vec<_>>();
 
     let strategy = FlipCodingStrategy2(GammaCode);
     let flip_coded = strategy.encode(&nums);
@@ -80,7 +94,8 @@ fn main() {
             let ones = range.end() - range.start() + 1;
             prev = *range.end();
             [zeroes, ones]
-        }).collect::<Vec<_>>();
+        })
+        .collect::<Vec<_>>();
     let decoded_run_lengths = strategy_broken.decode_run_lengths(&flip_coded);
 
     dbg!(&nums);

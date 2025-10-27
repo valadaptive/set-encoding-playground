@@ -5,10 +5,15 @@ use comfy_table::{Cell, Table, presets::UTF8_FULL};
 use set_encoding_playground::{
     Ranges,
     corpus::{
-        CorpusEntry, google_fonts_json::parse_google_fonts, nam_files::{parse_nam_files, parse_subset_slices_files},
-        ucd::parse_ucd_directory, synthetic::{synthetic_corpus, synthetic_corpus_clustered,
-        synthetic_corpus_density_autocorr_grid, synthetic_corpus_density_runlength_grid,
-        synthetic_corpus_mixed, synthetic_corpus_runs, synthetic_corpus_varying_autocorr},
+        CorpusEntry,
+        google_fonts_json::parse_google_fonts,
+        nam_files::{parse_nam_files, parse_subset_slices_files},
+        synthetic::{
+            synthetic_corpus, synthetic_corpus_clustered, synthetic_corpus_density_autocorr_grid,
+            synthetic_corpus_density_runlength_grid, synthetic_corpus_mixed, synthetic_corpus_runs,
+            synthetic_corpus_varying_autocorr,
+        },
+        ucd::parse_ucd_directory,
     },
     strategy::{STRATEGIES, Strategy},
 };

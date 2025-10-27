@@ -1,7 +1,7 @@
-use std::{fs, io, path::Path};
 use base64::prelude::*;
 use bitvec::{order::Lsb0, vec::BitVec};
 use serde::Deserialize;
+use std::{fs, io, path::Path};
 
 use super::CorpusEntry;
 

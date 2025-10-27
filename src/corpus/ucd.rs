@@ -1,4 +1,8 @@
-use std::{fs, io::{self, BufRead as _}, path::{Path, PathBuf}};
+use std::{
+    fs,
+    io::{self, BufRead as _},
+    path::{Path, PathBuf},
+};
 
 use super::CorpusEntry;
 
@@ -14,24 +18,27 @@ fn parse_ucd_codepoint_range(codepoint_str: &str) -> io::Result<Vec<u32>> {
 
     if let Some((start_str, end_str)) = trimmed.split_once("..") {
         // It's a range
-        let start = u32::from_str_radix(start_str.trim(), 16)
-            .map_err(|e| io::Error::new(
+        let start = u32::from_str_radix(start_str.trim(), 16).map_err(|e| {
+            io::Error::new(
                 io::ErrorKind::InvalidData,
                 format!("Failed to parse start codepoint '{}': {}", start_str, e),
-            ))?;
-        let end = u32::from_str_radix(end_str.trim(), 16)
-            .map_err(|e| io::Error::new(
+            )
+        })?;
+        let end = u32::from_str_radix(end_str.trim(), 16).map_err(|e| {
+            io::Error::new(
                 io::ErrorKind::InvalidData,
                 format!("Failed to parse end codepoint '{}': {}", end_str, e),
-            ))?;
+            )
+        })?;
         Ok((start..=end).collect())
     } else {
         // Single codepoint
-        let codepoint = u32::from_str_radix(trimmed, 16)
-            .map_err(|e| io::Error::new(
+        let codepoint = u32::from_str_radix(trimmed, 16).map_err(|e| {
+            io::Error::new(
                 io::ErrorKind::InvalidData,
                 format!("Failed to parse codepoint '{}': {}", trimmed, e),
-            ))?;
+            )
+        })?;
         Ok(vec![codepoint])
     }
 }
@@ -51,7 +58,8 @@ fn parse_ucd_binary_properties<P: AsRef<Path>>(path: P) -> io::Result<Vec<Corpus
     let reader = io::BufReader::new(file);
 
     // Map from property name to list of codepoints
-    let mut properties: std::collections::HashMap<String, Vec<u32>> = std::collections::HashMap::new();
+    let mut properties: std::collections::HashMap<String, Vec<u32>> =
+        std::collections::HashMap::new();
 
     for line in reader.lines() {
         let line = line?;
@@ -72,7 +80,8 @@ fn parse_ucd_binary_properties<P: AsRef<Path>>(path: P) -> io::Result<Vec<Corpus
 
             let codepoints = parse_ucd_codepoint_range(codepoint_str)?;
 
-            properties.entry(property_name)
+            properties
+                .entry(property_name)
                 .or_insert_with(Vec::new)
                 .extend(codepoints);
         }
@@ -137,7 +146,8 @@ fn parse_ucd_enumerated_property<P: AsRef<Path>>(
 
             let codepoints = parse_ucd_codepoint_range(codepoint_str)?;
 
-            values.entry(property_value)
+            values
+                .entry(property_value)
                 .or_insert_with(Vec::new)
                 .extend(codepoints);
         }
@@ -287,30 +297,58 @@ pub fn parse_ucd_directory<P: AsRef<Path>>(ucd_dir: P) -> io::Result<Vec<CorpusE
         ("Scripts.txt", UcdFileKind::Enumerated("Script")),
         ("LineBreak.txt", UcdFileKind::Enumerated("Line_Break")),
         ("emoji/emoji-data.txt", UcdFileKind::Binary),
-        ("auxiliary/GraphemeBreakProperty.txt", UcdFileKind::Enumerated("Grapheme_Cluster_Break")),
-        ("auxiliary/SentenceBreakProperty.txt", UcdFileKind::Enumerated("Sentence_Break")),
-        ("auxiliary/WordBreakProperty.txt", UcdFileKind::Enumerated("Word_Break")),
-        ("EastAsianWidth.txt", UcdFileKind::Enumerated("East_Asian_Width")),
-        ("HangulSyllableType.txt", UcdFileKind::Enumerated("Hangul_Syllable_Type")),
-        ("IndicPositionalCategory.txt", UcdFileKind::Enumerated("Indic_Positional_Category")),
-        ("IndicSyllabicCategory.txt", UcdFileKind::Enumerated("Indic_Syllabic_Category")),
-        ("VerticalOrientation.txt", UcdFileKind::Enumerated("Vertical_Orientation")),
-        ("ArabicShaping.txt", UcdFileKind::MultiColumn(&[
-            PropertyColumn {
+        (
+            "auxiliary/GraphemeBreakProperty.txt",
+            UcdFileKind::Enumerated("Grapheme_Cluster_Break"),
+        ),
+        (
+            "auxiliary/SentenceBreakProperty.txt",
+            UcdFileKind::Enumerated("Sentence_Break"),
+        ),
+        (
+            "auxiliary/WordBreakProperty.txt",
+            UcdFileKind::Enumerated("Word_Break"),
+        ),
+        (
+            "EastAsianWidth.txt",
+            UcdFileKind::Enumerated("East_Asian_Width"),
+        ),
+        (
+            "HangulSyllableType.txt",
+            UcdFileKind::Enumerated("Hangul_Syllable_Type"),
+        ),
+        (
+            "IndicPositionalCategory.txt",
+            UcdFileKind::Enumerated("Indic_Positional_Category"),
+        ),
+        (
+            "IndicSyllabicCategory.txt",
+            UcdFileKind::Enumerated("Indic_Syllabic_Category"),
+        ),
+        (
+            "VerticalOrientation.txt",
+            UcdFileKind::Enumerated("Vertical_Orientation"),
+        ),
+        (
+            "ArabicShaping.txt",
+            UcdFileKind::MultiColumn(&[PropertyColumn {
                 column_index: 2,
                 property_name: "Joining_Type",
-            },
-        ])),
-        ("UnicodeData.txt", UcdFileKind::MultiColumn(&[
-            PropertyColumn {
-                column_index: 2,
-                property_name: "General_Category",
-            },
-            PropertyColumn {
-                column_index: 4,
-                property_name: "Bidi_Class",
-            },
-        ])),
+            }]),
+        ),
+        (
+            "UnicodeData.txt",
+            UcdFileKind::MultiColumn(&[
+                PropertyColumn {
+                    column_index: 2,
+                    property_name: "General_Category",
+                },
+                PropertyColumn {
+                    column_index: 4,
+                    property_name: "Bidi_Class",
+                },
+            ]),
+        ),
     ];
 
     for (file_name, file_kind) in ucd_files {
@@ -320,8 +358,12 @@ pub fn parse_ucd_directory<P: AsRef<Path>>(ucd_dir: P) -> io::Result<Vec<CorpusE
 
         match file_kind {
             UcdFileKind::Binary => results.append(&mut parse_ucd_binary_properties(&path)?),
-            UcdFileKind::Enumerated(prop_name) => results.append(&mut parse_ucd_enumerated_property(&path, prop_name)?),
-            UcdFileKind::MultiColumn(columns) => results.append(&mut parse_ucd_multicolumn(&path, columns)?),
+            UcdFileKind::Enumerated(prop_name) => {
+                results.append(&mut parse_ucd_enumerated_property(&path, prop_name)?)
+            }
+            UcdFileKind::MultiColumn(columns) => {
+                results.append(&mut parse_ucd_multicolumn(&path, columns)?)
+            }
         }
     }
 

@@ -1,4 +1,8 @@
-use std::{fs, io::{self, BufRead as _}, path::Path};
+use std::{
+    fs,
+    io::{self, BufRead as _},
+    path::Path,
+};
 
 use super::CorpusEntry;
 
