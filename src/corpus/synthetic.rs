@@ -1,0 +1,432 @@
+use bitvec::{order::Lsb0, vec::BitVec};
+use rand::prelude::*;
+use super::CorpusEntry;
+
+/// Generate a single synthetic dataset with uniform random distribution.
+///
+/// # Parameters
+/// * `len` - The size of the universe (max value + 1)
+/// * `density` - Probability that each bit is set (0.0 to 1.0)
+/// * `seed` - Random seed for reproducibility
+pub fn generate_uniform_random(len: usize, density: f64, seed: u64) -> Vec<u32> {
+    let mut rng = rand::rngs::SmallRng::seed_from_u64(seed);
+    let mut bits = BitVec::<usize, Lsb0>::repeat(false, len);
+    for j in 0..len {
+        if rng.random_bool(density) {
+            bits.set(j, true);
+        }
+    }
+    bits.iter_ones().map(|x| x as u32).collect()
+}
+
+/// Generate synthetic corpus with uniform random distribution.
+///
+/// # Parameters
+/// * `len` - The size of the universe (max value + 1)
+/// * `num_samples` - Number of samples to generate with varying densities (0% to 100%)
+pub fn synthetic_corpus(len: usize, num_samples: u32) -> Vec<CorpusEntry> {
+    let mut corpus = Vec::with_capacity((num_samples + 1) as usize);
+    for i in 0..=num_samples {
+        let density = i as f64 / num_samples as f64;
+        let data = generate_uniform_random(len, density, i as u64);
+        corpus.push(CorpusEntry {
+            name: format!("{:.0}% density (uniform)", density * 100.0),
+            data,
+        });
+    }
+    corpus
+}
+
+/// Generate a single synthetic dataset using a first-order Markov chain model.
+///
+/// This uses a first-order Markov chain where the probability of a bit being set
+/// depends on whether the previous bit was set. This creates "runs" of set/unset bits,
+/// mimicking the clustered behavior of real-world data.
+///
+/// # Parameters
+/// * `len` - The size of the universe (max value + 1)
+/// * `density` - Target overall density (0.0 to 1.0)
+/// * `autocorrelation` - Controls clusteriness (0.0 = uniform random, 1.0 = extremely clustered)
+///   - 0.0: Each bit is independent (uniform random)
+///   - 0.5: Moderate clustering
+///   - 0.9: Strong clustering with long runs
+///   - 0.99: Extreme clustering
+/// * `seed` - Random seed for reproducibility
+///
+/// # Statistical Model
+/// This implements a first-order Markov chain:
+/// - P(bit[i]=1 | bit[i-1]=1) = density + autocorr * (1 - density)
+/// - P(bit[i]=1 | bit[i-1]=0) = density - autocorr * density
+pub fn generate_markov_chain(
+    len: usize,
+    density: f64,
+    autocorrelation: f64,
+    seed: u64,
+) -> Vec<u32> {
+    let mut rng = rand::rngs::SmallRng::seed_from_u64(seed);
+    let mut bits = BitVec::<usize, Lsb0>::repeat(false, len);
+
+    if len == 0 {
+        return Vec::new();
+    }
+
+    // First bit uses base probability
+    if rng.random_bool(density) {
+        bits.set(0, true);
+    }
+
+    // Subsequent bits depend on previous bit (Markov property)
+    for j in 1..len {
+        let prev_was_set = bits[j - 1];
+        let prob = if prev_was_set {
+            // If previous was set, increase probability (clustering)
+            density + autocorrelation * (1.0 - density)
+        } else {
+            // If previous was unset, decrease probability
+            density * (1.0 - autocorrelation)
+        };
+
+        if rng.random_bool(prob.clamp(0.0, 1.0)) {
+            bits.set(j, true);
+        }
+    }
+
+    bits.iter_ones().map(|x| x as u32).collect()
+}
+
+/// Generate synthetic corpus with clustered data patterns using Markov chain model.
+///
+/// # Parameters
+/// * `len` - The size of the universe (max value + 1)
+/// * `autocorrelation` - Controls clusteriness (0.0 = uniform random, 1.0 = extremely clustered)
+/// * `num_samples` - Number of samples to generate with varying densities (0% to 100%)
+pub fn synthetic_corpus_clustered(
+    len: usize,
+    autocorrelation: f64,
+    num_samples: u32,
+) -> Vec<CorpusEntry> {
+    let mut corpus = Vec::new();
+
+    for density_idx in 0..=num_samples {
+        let density = density_idx as f64 / num_samples as f64;
+        let data =
+            generate_markov_chain(len, density, autocorrelation, (density_idx as u64) * 1000);
+        corpus.push(CorpusEntry {
+            name: format!(
+                "{:.0}% density, autocorr={:.2} (markov)",
+                density * 100.0,
+                autocorrelation
+            ),
+            data,
+        });
+    }
+
+    corpus
+}
+
+/// Generate synthetic corpus with varying autocorrelation at a fixed density.
+///
+/// This variant is useful for analyzing how clustering affects compression
+/// at a specific density level, isolating the effect of autocorrelation.
+///
+/// # Parameters
+/// * `len` - The size of the universe (max value + 1)
+/// * `density` - Fixed target density (0.0 to 1.0)
+/// * `num_samples` - Number of samples to generate with varying autocorrelation (0.0 to 0.99)
+pub fn synthetic_corpus_varying_autocorr(
+    len: usize,
+    density: f64,
+    num_samples: u32,
+) -> Vec<CorpusEntry> {
+    let mut corpus = Vec::new();
+
+    for autocorr_idx in 0..=num_samples {
+        // Scale autocorrelation from 0.0 to 0.99 (avoid 1.0 which is degenerate)
+        let autocorrelation = (autocorr_idx as f64 / num_samples as f64) * 0.99;
+        let data =
+            generate_markov_chain(len, density, autocorrelation, (autocorr_idx as u64) * 1000);
+        corpus.push(CorpusEntry {
+            name: format!(
+                "autocorr={:.3}, {:.0}% density (markov)",
+                autocorrelation,
+                density * 100.0
+            ),
+            data,
+        });
+    }
+
+    corpus
+}
+
+/// Generate synthetic corpus with a 2D grid of density × autocorrelation combinations.
+///
+/// This creates a full grid of samples for visualization as a heatmap or 3D surface plot.
+/// Each sample varies both density and autocorrelation systematically.
+///
+/// # Parameters
+/// * `len` - The size of the universe (max value + 1)
+/// * `density_samples` - Number of density levels (0% to 100%)
+/// * `autocorr_samples` - Number of autocorrelation levels (0.0 to 0.99)
+///
+/// # Returns
+/// A corpus with `(density_samples + 1) × (autocorr_samples + 1)` entries,
+/// ordered by density (outer loop) then autocorrelation (inner loop).
+pub fn synthetic_corpus_density_autocorr_grid(
+    len: usize,
+    density_samples: u32,
+    autocorr_samples: u32,
+) -> Vec<CorpusEntry> {
+    let mut corpus = Vec::new();
+
+    for density_idx in 0..=density_samples {
+        let density = density_idx as f64 / density_samples as f64;
+        for autocorr_idx in 0..=autocorr_samples {
+            let autocorrelation = (autocorr_idx as f64 / autocorr_samples as f64) * 0.99;
+            let seed = (density_idx as u64) * 10000 + (autocorr_idx as u64);
+            let data = generate_markov_chain(len, density, autocorrelation, seed);
+            corpus.push(CorpusEntry {
+                name: format!("density={:.2}, autocorr={:.3}", density, autocorrelation),
+                data,
+            });
+        }
+    }
+
+    corpus
+}
+
+/// Generate synthetic corpus with a 2D grid of density × run-length combinations.
+///
+/// This creates a full grid showing how compression performs with varying data density
+/// and different cluster sizes (controlled by average run length).
+///
+/// # Parameters
+/// * `len` - The size of the universe (max value + 1)
+/// * `density_samples` - Number of density levels (0% to 100%)
+/// * `run_length_samples` - Number of run length levels
+/// * `max_run_length` - Maximum average run length to test
+///
+/// # Returns
+/// A corpus with `(density_samples + 1) × (run_length_samples + 1)` entries,
+/// ordered by density (outer loop) then run length (inner loop).
+pub fn synthetic_corpus_density_runlength_grid(
+    len: usize,
+    density_samples: u32,
+    run_length_samples: u32,
+    max_run_length: f64,
+) -> Vec<CorpusEntry> {
+    let mut corpus = Vec::new();
+
+    for density_idx in 0..=density_samples {
+        let density = density_idx as f64 / density_samples as f64;
+        for runlen_idx in 0..=run_length_samples {
+            // Scale run length logarithmically from 1.0 to max_run_length
+            // Using log scale: 10^(t * log10(max)) where t goes from 0 to 1
+            let run_length = if runlen_idx == 0 {
+                1.0
+            } else {
+                let t = runlen_idx as f64 / run_length_samples as f64;
+                10_f64.powf(t * max_run_length.log10())
+            };
+            let seed = (density_idx as u64) * 10000 + (runlen_idx as u64);
+            let data = generate_run_length(len, density, run_length, seed);
+            corpus.push(CorpusEntry {
+                name: format!("density={:.2}, runlen={:.1}", density, run_length),
+                data,
+            });
+        }
+    }
+
+    corpus
+}
+
+/// Generate a single synthetic dataset using explicit run-length distributions.
+///
+/// Instead of modeling bit-by-bit correlation, this directly generates runs
+/// of set and unset bits using exponential distributions. This gives more
+/// explicit control over cluster sizes.
+///
+/// # Parameters
+/// * `len` - The size of the universe
+/// * `density` - Target overall density (0.0 to 1.0)
+/// * `avg_run_length` - Average length of runs (both set and unset)
+///   - 1.0: Essentially uniform random
+///   - 10.0: Small clusters
+///   - 100.0: Medium clusters
+///   - 1000.0: Large clusters
+/// * `seed` - Random seed for reproducibility
+pub fn generate_run_length(len: usize, density: f64, avg_run_length: f64, seed: u64) -> Vec<u32> {
+    let mut rng = rand::rngs::SmallRng::seed_from_u64(seed);
+    let mut bits = BitVec::<usize, Lsb0>::repeat(false, len);
+    let mut pos = 0;
+    let mut current_state = rng.random_bool(density);
+
+    while pos < len {
+        // Generate run length from exponential distribution
+        let run_length = if avg_run_length > 1.0 {
+            let exp_val: f64 = rng.random();
+            (-avg_run_length * exp_val.ln()).max(1.0) as usize
+        } else {
+            1
+        };
+
+        // Fill the run
+        for _ in 0..run_length.min(len - pos) {
+            if current_state {
+                bits.set(pos, true);
+            }
+            pos += 1;
+            if pos >= len {
+                break;
+            }
+        }
+
+        // Flip state with probability to maintain target density
+        // Use weighted coin flip to achieve target density
+        current_state = rng.random_bool(density);
+    }
+
+    bits.iter_ones().map(|x| x as u32).collect()
+}
+
+/// Generate synthetic corpus using a run-length distribution model.
+///
+/// # Parameters
+/// * `len` - The size of the universe
+/// * `avg_run_length` - Average length of runs (both set and unset)
+/// * `num_samples` - Number of samples to generate with varying densities (0% to 100%)
+pub fn synthetic_corpus_runs(
+    len: usize,
+    avg_run_length: f64,
+    num_samples: u32,
+) -> Vec<CorpusEntry> {
+    let mut corpus = Vec::new();
+
+    for density_idx in 0..=num_samples {
+        let density = density_idx as f64 / num_samples as f64;
+        let data = generate_run_length(len, density, avg_run_length, (density_idx as u64) * 2000);
+        corpus.push(CorpusEntry {
+            name: format!(
+                "{:.0}% density, avg_len={:.1} (runs)",
+                density * 100.0,
+                avg_run_length
+            ),
+            data,
+        });
+    }
+
+    corpus
+}
+
+/// Generate a single synthetic dataset using an explicit cluster model with mixed regions.
+///
+/// This creates datasets with distinct regions of different densities:
+/// - Dense regions (90-100% density)
+/// - Sparse regions (0-10% density)
+/// - Medium regions (40-60% density)
+///
+/// # Parameters
+/// * `len` - The size of the universe
+/// * `num_clusters` - Number of cluster regions to create
+/// * `cluster_size_range` - (min, max) size of each cluster region
+/// * `dense_cluster_prob` - Probability that a cluster is dense (0.0 to 1.0)
+/// * `background_density` - Density of the background (gaps between clusters)
+/// * `seed` - Random seed for reproducibility
+pub fn generate_mixed_regions(
+    len: usize,
+    num_clusters: usize,
+    cluster_size_range: (usize, usize),
+    dense_cluster_prob: f64,
+    background_density: f64,
+    seed: u64,
+) -> Vec<u32> {
+    let mut rng = rand::rngs::SmallRng::seed_from_u64(seed);
+    let mut bits = BitVec::<usize, Lsb0>::repeat(false, len);
+
+    // Generate random cluster positions
+    let mut positions = Vec::new();
+    for _ in 0..num_clusters {
+        let start = rng.random_range(0..len);
+        let size = rng.random_range(cluster_size_range.0..=cluster_size_range.1);
+        let end = (start + size).min(len);
+        positions.push((start, end));
+    }
+    positions.sort_by_key(|p| p.0);
+
+    let mut pos = 0;
+    for (cluster_start, cluster_end) in positions {
+        // Fill gap before cluster with background data
+        for j in pos..cluster_start {
+            if rng.random_bool(background_density) {
+                bits.set(j, true);
+            }
+        }
+
+        // Fill cluster with dense, medium, or sparse data
+        let cluster_type: f64 = rng.random();
+        let cluster_density = if cluster_type < dense_cluster_prob {
+            rng.random_range(0.9..1.0) // Dense
+        } else if cluster_type < dense_cluster_prob + 0.3 {
+            rng.random_range(0.4..0.6) // Medium
+        } else {
+            rng.random_range(0.0..0.1) // Sparse
+        };
+
+        for j in cluster_start..cluster_end {
+            if rng.random_bool(cluster_density) {
+                bits.set(j, true);
+            }
+        }
+
+        pos = cluster_end;
+    }
+
+    // Fill remaining with background data
+    for j in pos..len {
+        if rng.random_bool(background_density) {
+            bits.set(j, true);
+        }
+    }
+
+    bits.iter_ones().map(|x| x as u32).collect()
+}
+
+/// Generate synthetic corpus using an explicit cluster model with mixed regions.
+///
+/// # Parameters
+/// * `len` - The size of the universe
+/// * `num_clusters` - Number of cluster regions to create
+/// * `cluster_size_range` - (min, max) size of each cluster region
+/// * `num_samples` - Number of samples to generate with varying dense cluster probabilities
+pub fn synthetic_corpus_mixed(
+    len: usize,
+    num_clusters: usize,
+    cluster_size_range: (usize, usize),
+    num_samples: u32,
+) -> Vec<CorpusEntry> {
+    let mut corpus = Vec::new();
+
+    // Generate samples with different proportions of dense/sparse/medium regions
+    for mix_idx in 0..=num_samples {
+        let dense_cluster_prob = mix_idx as f64 / num_samples as f64;
+        let background_density = 0.05;
+        let data = generate_mixed_regions(
+            len,
+            num_clusters,
+            cluster_size_range,
+            dense_cluster_prob,
+            background_density,
+            (mix_idx as u64) * 3000,
+        );
+        let actual_density = data.len() as f64 / len as f64;
+        corpus.push(CorpusEntry {
+            name: format!(
+                "{:.0}% dense clusters, {:.1}% overall (mixed)",
+                dense_cluster_prob * 100.0,
+                actual_density * 100.0
+            ),
+            data,
+        });
+    }
+
+    corpus
+}

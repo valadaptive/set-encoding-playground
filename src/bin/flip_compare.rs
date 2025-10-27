@@ -1,5 +1,5 @@
 use bitvec::{order::Msb0, slice::BitSlice};
-use set_encoding_playground::{corpus::synthetic_corpus, strategy::{FlipCodingStrategy, FlipCodingStrategy2, GammaCode, PrefixCode, Strategy}, Ranges};
+use set_encoding_playground::{corpus::synthetic::synthetic_corpus, strategy::{FlipCodingStrategy, FlipCodingStrategy2, GammaCode, PrefixCode, Strategy}, Ranges};
 
 fn compare(nums: &[u32]) {
     let strategy = FlipCodingStrategy2(GammaCode);
