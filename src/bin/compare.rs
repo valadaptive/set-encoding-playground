@@ -6,9 +6,9 @@ use set_encoding_playground::{
     Ranges,
     corpus::{
         CorpusEntry, parse_google_fonts, parse_nam_files, parse_subset_slices_files,
-        synthetic_corpus, synthetic_corpus_clustered, synthetic_corpus_density_autocorr_grid,
-        synthetic_corpus_density_runlength_grid, synthetic_corpus_mixed, synthetic_corpus_runs,
-        synthetic_corpus_varying_autocorr,
+        parse_ucd_directory, synthetic_corpus, synthetic_corpus_clustered,
+        synthetic_corpus_density_autocorr_grid, synthetic_corpus_density_runlength_grid,
+        synthetic_corpus_mixed, synthetic_corpus_runs, synthetic_corpus_varying_autocorr,
     },
     strategy::{STRATEGIES, Strategy},
 };
@@ -55,6 +55,8 @@ fn main() {
                         .help("Sets of Unicode codepoints per language from .nam files. These contain a mix of extremely sparse (long gaps in coverage), extremely dense (long ranges of full coverage), and mixed-density data."),
                     PossibleValue::new("subset-slices")
                         .help("Sets of Unicode codepoints split by usage within each language from Google Fonts slicing strategies. Expected to be less dense than nam-files."),
+                    PossibleValue::new("ucd")
+                        .help("Unicode Character Database properties (binary and enumerated). Contains sets for properties like Script, Block, White_Space, etc."),
                     PossibleValue::new("language-membership")
                         .help("Bitsets where density increases within each set. Tests performance with non-uniform density distribution."),
                     PossibleValue::new("synthetic")
@@ -113,6 +115,7 @@ fn main() {
             files
         }
         "subset-slices" => parse_subset_slices_files("corpus/subset_slices", None).unwrap(),
+        "ucd" => parse_ucd_directory("corpus/ucd").unwrap(),
         "language-membership" => {
             let mut files = parse_google_fonts("corpus/google-fonts.json").unwrap();
             files.sort_by_key(|entry| entry.data.len());
