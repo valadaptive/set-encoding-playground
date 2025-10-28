@@ -181,7 +181,7 @@ impl PrefixCode for DeltaCode {
         delta_decode(input)
     }
 }
-pub struct GolombRiceCode(u32);
+pub struct GolombRiceCode(pub u32);
 impl PrefixCode for GolombRiceCode {
     fn encode(&self, x: u32, output: &mut BitVec<u8, Msb0>) {
         golomb_rice_encode(x - 1, output, self.0);

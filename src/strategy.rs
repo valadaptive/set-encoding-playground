@@ -20,6 +20,7 @@ pub trait Strategy {
 
 pub trait NamedStrategy: Strategy {
     fn name(&self) -> &'static str;
+    fn id(&self) -> &'static str;
 }
 
 pub struct ArrayOfIntegersStrategy;
@@ -42,6 +43,9 @@ impl Strategy for ArrayOfIntegersStrategy {
 impl NamedStrategy for ArrayOfIntegersStrategy {
     fn name(&self) -> &'static str {
         "plain array of integers"
+    }
+    fn id(&self) -> &'static str {
+        "plain-array"
     }
 }
 
@@ -67,6 +71,9 @@ impl Strategy for ArrayOfVarIntsStrategy {
 impl NamedStrategy for ArrayOfVarIntsStrategy {
     fn name(&self) -> &'static str {
         "array of LEB128 integers"
+    }
+    fn id(&self) -> &'static str {
+        "varint-array"
     }
 }
 
@@ -96,7 +103,10 @@ impl Strategy for ArrayOfDeltaVarIntsStrategy {
 }
 impl NamedStrategy for ArrayOfDeltaVarIntsStrategy {
     fn name(&self) -> &'static str {
-        "delta-coded LEB128 ints"
+        "gap-coded LEB128 ints"
+    }
+    fn id(&self) -> &'static str {
+        "gap-varint"
     }
 }
 
@@ -130,25 +140,37 @@ impl<T: PrefixCode> Strategy for ArrayOfPrefixCodedIntsStrategy<T> {
 
 impl NamedStrategy for ArrayOfPrefixCodedIntsStrategy<GammaCode> {
     fn name(&self) -> &'static str {
-        "gamma-coded deltas"
+        "gamma-coded gaps"
+    }
+    fn id(&self) -> &'static str {
+        "gamma-gaps"
     }
 }
 
 impl NamedStrategy for ArrayOfPrefixCodedIntsStrategy<DeltaCode> {
     fn name(&self) -> &'static str {
-        "delta-coded deltas"
+        "delta-coded gaps"
+    }
+    fn id(&self) -> &'static str {
+        "delta-gaps"
     }
 }
 
 impl NamedStrategy for ArrayOfPrefixCodedIntsStrategy<GolombRiceCode> {
     fn name(&self) -> &'static str {
-        "Golomb-Rice-coded deltas"
+        "Golomb-Rice-coded gaps"
+    }
+    fn id(&self) -> &'static str {
+        "golomb-gaps"
     }
 }
 
 impl NamedStrategy for ArrayOfPrefixCodedIntsStrategy<LevenshteinCode> {
     fn name(&self) -> &'static str {
-        "levenshtein-coded deltas"
+        "levenshtein-coded gaps"
+    }
+    fn id(&self) -> &'static str {
+        "levenshtein-gaps"
     }
 }
 
@@ -193,17 +215,26 @@ impl NamedStrategy for ArrayOfPrefixCodedRunsStrategy<GammaCode> {
     fn name(&self) -> &'static str {
         "gamma-coded run lengths"
     }
+    fn id(&self) -> &'static str {
+        "gamma-runs"
+    }
 }
 
 impl NamedStrategy for ArrayOfPrefixCodedRunsStrategy<DeltaCode> {
     fn name(&self) -> &'static str {
         "delta-coded run lengths"
     }
+    fn id(&self) -> &'static str {
+        "delta-runs"
+    }
 }
 
 impl NamedStrategy for ArrayOfPrefixCodedRunsStrategy<LevenshteinCode> {
     fn name(&self) -> &'static str {
         "levenshtein-coded run lengths"
+    }
+    fn id(&self) -> &'static str {
+        "levenshtein-runs"
     }
 }
 
@@ -254,6 +285,9 @@ impl NamedStrategy for VarIntRangeStrategy {
     fn name(&self) -> &'static str {
         "LEB128 + ranges"
     }
+    fn id(&self) -> &'static str {
+        "varint-ranges"
+    }
 }
 
 pub struct BitSetStrategy;
@@ -289,6 +323,9 @@ impl NamedStrategy for BitSetStrategy {
     fn name(&self) -> &'static str {
         "plain bitset"
     }
+    fn id(&self) -> &'static str {
+        "bitset"
+    }
 }
 
 pub struct CompressedBitSetStrategy;
@@ -304,6 +341,9 @@ impl Strategy for CompressedBitSetStrategy {
 impl NamedStrategy for CompressedBitSetStrategy {
     fn name(&self) -> &'static str {
         "zlib'd bitset"
+    }
+    fn id(&self) -> &'static str {
+        "zlib-bitset"
     }
 }
 
@@ -464,6 +504,13 @@ impl NamedStrategy for TripleDensityStrategy {
             "triple density + E-F"
         } else {
             "triple density"
+        }
+    }
+    fn id(&self) -> &'static str {
+        if self.elias_fano {
+            "triple-ef"
+        } else {
+            "triple"
         }
     }
 }
@@ -664,17 +711,26 @@ impl NamedStrategy for FlipCodingStrategy<GammaCode> {
     fn name(&self) -> &'static str {
         "flip coding (gamma)"
     }
+    fn id(&self) -> &'static str {
+        "flip-gamma"
+    }
 }
 
 impl NamedStrategy for FlipCodingStrategy<DeltaCode> {
     fn name(&self) -> &'static str {
         "flip coding (delta)"
     }
+    fn id(&self) -> &'static str {
+        "flip-delta"
+    }
 }
 
 impl NamedStrategy for FlipCodingStrategy<LevenshteinCode> {
     fn name(&self) -> &'static str {
         "flip coding (levenshtein)"
+    }
+    fn id(&self) -> &'static str {
+        "flip-levenshtein"
     }
 }
 
@@ -763,6 +819,9 @@ impl NamedStrategy for FlipCodingReferenceImpl<GammaCode> {
     fn name(&self) -> &'static str {
         "flip coding (gamma)"
     }
+    fn id(&self) -> &'static str {
+        "flip-gamma-ref"
+    }
 }
 
 pub struct EliasFanoStrategy;
@@ -790,29 +849,41 @@ impl NamedStrategy for EliasFanoStrategy {
     fn name(&self) -> &'static str {
         "Elias-Fano"
     }
+    fn id(&self) -> &'static str {
+        "elias-fano"
+    }
 }
 
 pub static STRATEGIES: LazyLock<Vec<Box<dyn NamedStrategy + Send + Sync>>> = LazyLock::new(|| {
     vec![
-        //Box::new(ArrayOfIntegersStrategy),
-        //Box::new(ArrayOfVarIntsStrategy),
-        //Box::new(ArrayOfDeltaVarIntsStrategy),
+        Box::new(ArrayOfIntegersStrategy),
+        Box::new(ArrayOfVarIntsStrategy),
+        Box::new(ArrayOfDeltaVarIntsStrategy),
         Box::new(ArrayOfPrefixCodedIntsStrategy(GammaCode)),
-        //Box::new(ArrayOfPrefixCodedIntsStrategy(DeltaCode)),
-        //Box::new(ArrayOfPrefixCodedIntsStrategy(LevenshteinCode)),
-        //Box::new(ArrayOfPrefixCodedIntsStrategy(GolombRiceCode(128))),
+        Box::new(ArrayOfPrefixCodedIntsStrategy(DeltaCode)),
+        Box::new(ArrayOfPrefixCodedIntsStrategy(LevenshteinCode)),
         Box::new(ArrayOfPrefixCodedRunsStrategy(GammaCode)),
-        //Box::new(ArrayOfPrefixCodedRunsStrategy(DeltaCode)),
-        //Box::new(ArrayOfPrefixCodedRunsStrategy(LevenshteinCode)),
+        Box::new(ArrayOfPrefixCodedRunsStrategy(DeltaCode)),
+        Box::new(ArrayOfPrefixCodedRunsStrategy(LevenshteinCode)),
         Box::new(FlipCodingStrategy(GammaCode)),
         //Box::new(FlipCodingReferenceImpl(GammaCode)),
-        //Box::new(FlipCodingStrategy(DeltaCode)),
-        //Box::new(FlipCodingStrategy(LevenshteinCode)),
-        //Box::new(VarIntRangeStrategy),
-        //Box::new(BitSetStrategy),
+        Box::new(FlipCodingStrategy(DeltaCode)),
+        Box::new(FlipCodingStrategy(LevenshteinCode)),
+        Box::new(VarIntRangeStrategy),
+        Box::new(BitSetStrategy),
         Box::new(CompressedBitSetStrategy),
         Box::new(TripleDensityStrategy { elias_fano: false }),
         //Box::new(TripleDensityStrategy {elias_fano: true}),
-        //Box::new(EliasFanoStrategy),
+        Box::new(EliasFanoStrategy),
     ]
 });
+
+/// Default strategies to run when no --strategies flag is provided.
+/// These are a curated subset focused on the most useful/representative algorithms.
+pub static DEFAULT_STRATEGY_IDS: &[&str] = &[
+    "gamma-gaps",
+    "gamma-runs",
+    "flip-gamma",
+    "zlib-bitset",
+    "triple",
+];

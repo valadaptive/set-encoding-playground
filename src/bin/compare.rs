@@ -15,7 +15,7 @@ use set_encoding_playground::{
         },
         ucd::parse_ucd_directory,
     },
-    strategy::{NamedStrategy, STRATEGIES},
+    strategy::{DEFAULT_STRATEGY_IDS, NamedStrategy, STRATEGIES},
 };
 
 struct StrategyResult {
@@ -39,9 +39,11 @@ fn run_strategy<T: NamedStrategy + ?Sized>(strategy: &T, input: &[u32]) -> Strat
     }
 }
 
-fn run_strategies(input: &[u32]) -> Vec<StrategyResult> {
-    STRATEGIES
-        .iter()
+fn run_strategies<'a>(
+    input: &[u32],
+    strategies: impl Iterator<Item = &'a Box<dyn NamedStrategy + Send + Sync>>,
+) -> Vec<StrategyResult> {
+    strategies
         .map(|s| run_strategy(s.as_ref(), input))
         .collect()
 }
@@ -94,6 +96,26 @@ fn main() {
                 .default_value("nam-files")
         )
         .arg(
+            Arg::new("strategies")
+                .short('s')
+                .long("strategies")
+                .value_name("IDS")
+                .help("Comma-separated list of strategy IDs to run")
+                .value_delimiter(',')
+                .default_values(DEFAULT_STRATEGY_IDS)
+                .value_parser(
+                    STRATEGIES.iter()
+                        .map(|s| PossibleValue::new(s.id()).help(s.name()))
+                        .collect::<Vec<_>>()
+                )
+        )
+        .arg(
+            Arg::new("list-strategies")
+                .long("list-strategies")
+                .action(clap::ArgAction::SetTrue)
+                .help("List all available strategy IDs and exit")
+        )
+        .arg(
             Arg::new("compressed")
                 .long("compressed")
                 .action(clap::ArgAction::SetTrue)
@@ -106,8 +128,27 @@ fn main() {
                 .help("Outputs the accumulated sizes of the structures.")
         )
         .get_matches();
+
+    // Handle --list-strategies flag
+    if matches.get_flag("list-strategies") {
+        println!("Available strategy IDs:");
+        for strategy in STRATEGIES.iter() {
+            println!("  {:20} - {}", strategy.id(), strategy.name());
+        }
+        return;
+    }
+
     let display_compressed = matches.get_flag("compressed");
     let display_cumulative = matches.get_flag("cumulative");
+
+    // Filter strategies based on --strategies flag (or defaults if not provided)
+    // Note: clap already validates that all IDs are valid via value_parser and provides defaults
+    let strategy_ids = matches.get_many::<String>("strategies").unwrap();
+    let ids: Vec<&str> = strategy_ids.map(|s| s.as_str()).collect();
+    let selected_strategies: Vec<&Box<dyn NamedStrategy + Send + Sync>> = STRATEGIES
+        .iter()
+        .filter(|s| ids.contains(&s.id()))
+        .collect();
 
     let corpus_type = matches.get_one::<String>("corpus").unwrap();
     let synthetic_corpus_len = 20000;
@@ -165,13 +206,13 @@ fn main() {
     };
     let mut table = Table::new();
     table.load_preset(UTF8_FULL);
-    let mut sum = vec![0usize; STRATEGIES.len()];
-    let mut sum_compressed = vec![0usize; STRATEGIES.len()];
-    let mut accumulated = vec![0usize; STRATEGIES.len()];
-    table.set_header(std::iter::once("").chain(STRATEGIES.iter().map(|s| s.name())));
+    let mut sum = vec![0usize; selected_strategies.len()];
+    let mut sum_compressed = vec![0usize; selected_strategies.len()];
+    let mut accumulated = vec![0usize; selected_strategies.len()];
+    table.set_header(std::iter::once("").chain(selected_strategies.iter().map(|s| s.name())));
     let mut corpus_results = Vec::new();
     for CorpusEntry { name, data } in &corpus_files {
-        let results = run_strategies(data);
+        let results = run_strategies(data, selected_strategies.iter().copied());
         for ((sum_dst, sum_compressed_dst), result) in sum
             .iter_mut()
             .zip(sum_compressed.iter_mut())
@@ -228,7 +269,7 @@ fn main() {
     let mut out_writer = BufWriter::new(out_file);
     for (entry, results) in corpus_files.iter().zip(corpus_results.iter()) {
         writeln!(out_writer, "{}", entry.name).unwrap();
-        for (result, strategy) in results.iter().zip(STRATEGIES.iter()) {
+        for (result, strategy) in results.iter().zip(selected_strategies.iter()) {
             writeln!(
                 out_writer,
                 "{}: {}",
