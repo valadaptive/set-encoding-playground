@@ -1,6 +1,7 @@
 use std::{io, iter::Peekable, ops::RangeInclusive};
 
 pub mod corpus;
+pub mod corpus_config;
 pub mod elias_fano;
 pub mod prefix_code;
 pub mod strategy;

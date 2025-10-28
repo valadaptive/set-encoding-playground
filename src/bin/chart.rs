@@ -1,0 +1,246 @@
+use std::{
+    error::Error,
+    fs,
+    path::{Path, PathBuf},
+    process::Command as ProcessCommand,
+};
+
+use clap::{Arg, Command, builder::PathBufValueParser};
+use set_encoding_playground::{
+    corpus::CorpusEntry,
+    corpus_config::{corpus_possible_values, load_corpus},
+    strategy::{DEFAULT_STRATEGY_IDS, NamedStrategy, STRATEGIES},
+};
+
+const CHART_TEMPLATE: &'static str = include_str!("./chart_template.html");
+
+/// Extract SVG elements from the rendered HTML
+fn extract_svgs_from_html(
+    html: &str,
+    output_dir: &Path,
+    chart_names: &[String],
+) -> Result<Vec<PathBuf>, Box<dyn Error>> {
+    let mut svg_paths = Vec::new();
+
+    // Simple extraction: look for <svg> ... </svg> tags
+    let mut start_idx = 0;
+    let mut chart_index = 0;
+
+    while let Some(svg_start) = html[start_idx..].find("<svg") {
+        let abs_start = start_idx + svg_start;
+        if let Some(svg_end) = html[abs_start..].find("</svg>") {
+            let abs_end = abs_start + svg_end + 6; // +6 for "</svg>"
+            let svg_content = &html[abs_start..abs_end];
+
+            // Write SVG to file with meaningful name
+            let filename = if chart_index < chart_names.len() {
+                format!("{}.svg", chart_names[chart_index])
+            } else {
+                format!("chart_{}.svg", chart_index)
+            };
+            let mut path = PathBuf::from(output_dir);
+            path.push(&filename);
+            fs::write(&path, svg_content)?;
+            svg_paths.push(path);
+
+            chart_index += 1;
+            start_idx = abs_end;
+        } else {
+            break;
+        }
+    }
+
+    Ok(svg_paths)
+}
+
+fn render_all_charts_to_svgs(
+    all_corpus_data: &[(String, Vec<Vec<usize>>)],
+    strategies: &[&Box<dyn NamedStrategy + Send + Sync>],
+    output_dir: &Path,
+) -> Result<(), Box<dyn Error>> {
+    fs::create_dir_all(output_dir)?;
+
+    let mut charts_data = Vec::new();
+    let mut chart_names = Vec::new();
+
+    // Generate chart data for each corpus (2 charts per corpus: bar + line)
+    for (corpus_name, results) in all_corpus_data {
+        // Bar chart data - use arrays instead of objects for efficiency
+        let bar_values: Vec<usize> = results.iter().map(|res| res.iter().sum()).collect();
+        let bar_data = format!(
+            r#"{{"type": "bar", "title": "{} - Total Size", "yLabel": "Total Size (bytes)", "labels": [{}], "values": [{}]}}"#,
+            corpus_name,
+            strategies
+                .iter()
+                .map(|s| format!(r#""{}""#, s.id()))
+                .collect::<Vec<_>>()
+                .join(", "),
+            bar_values
+                .iter()
+                .map(|v| v.to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        charts_data.push(bar_data);
+        chart_names.push(format!("{}_bar", corpus_name));
+
+        // Line chart data - use arrays for per-entry sizes
+        let line_series: Vec<String> = results
+            .iter()
+            .enumerate()
+            .map(|(idx, res)| {
+                format!(
+                    r#"{{"name": "{}", "values": [{}]}}"#,
+                    strategies[idx].id(),
+                    res.iter()
+                        .map(|v| v.to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            })
+            .collect();
+        let line_data = format!(
+            r#"{{"type": "line", "title": "{} - Per-Entry Size", "yLabel": "Size (bytes)", "series": [{}]}}"#,
+            corpus_name,
+            line_series.join(", ")
+        );
+        charts_data.push(line_data);
+        chart_names.push(format!("{}_line", corpus_name));
+    }
+
+    let charts_json = format!("[{}]", charts_data.join(",\n    "));
+
+    // Generate the full HTML
+    let html = CHART_TEMPLATE.replace("DATA_PLACEHOLDER", &charts_json);
+
+    // Write temporary HTML file
+    let temp_html = PathBuf::from("/tmp").join("all_charts.html");
+    fs::write(&temp_html, html)?;
+    println!("  Wrote temp HTML to: {}", temp_html.display());
+
+    println!("  Rendering with headless Chrome...");
+
+    // Run headless Chrome to render the HTML
+    let output = ProcessCommand::new("google-chrome-stable")
+        .args(&["--headless", "--dump-dom", temp_html.to_str().unwrap()])
+        .output()?;
+
+    let rendered_html = String::from_utf8_lossy(&output.stdout);
+    println!("  Rendered HTML length: {} bytes", rendered_html.len());
+
+    // Extract SVGs from the rendered HTML
+    let svg_paths = extract_svgs_from_html(&rendered_html, output_dir, &chart_names)?;
+
+    println!("  Extracted {} SVG(s)", svg_paths.len());
+    for path in &svg_paths {
+        println!("    {}", path.display());
+    }
+
+    Ok(())
+}
+
+fn main() {
+    let matches = Command::new("chart")
+        .about("Generate charts comparing encoding strategies across multiple corpora")
+        .arg(
+            Arg::new("corpora")
+                .short('c')
+                .long("corpora")
+                .value_name("TYPES")
+                .help("Comma-separated list of corpus types to process")
+                .value_delimiter(',')
+                .value_parser(corpus_possible_values())
+                .required(true),
+        )
+        .arg(
+            Arg::new("strategies")
+                .short('s')
+                .long("strategies")
+                .value_name("IDS")
+                .help("Comma-separated list of strategy IDs to chart")
+                .value_delimiter(',')
+                .default_values(DEFAULT_STRATEGY_IDS)
+                .value_parser(
+                    STRATEGIES
+                        .iter()
+                        .map(|s| clap::builder::PossibleValue::new(s.id()).help(s.name()))
+                        .collect::<Vec<_>>(),
+                ),
+        )
+        .arg(
+            Arg::new("output")
+                .short('o')
+                .long("output")
+                .value_name("DIR")
+                .help("Output directory for generated charts")
+                .default_value("charts")
+                .value_parser(PathBufValueParser::new()),
+        )
+        .get_matches();
+
+    let corpus_types: Vec<&String> = matches.get_many::<String>("corpora").unwrap().collect();
+    let strategy_ids: Option<Vec<&str>> = matches
+        .get_many::<String>("strategies")
+        .map(|ids| ids.map(|s| s.as_str()).collect());
+    let output_dir = matches.get_one::<PathBuf>("output").unwrap();
+
+    println!("Generating charts for {} corpora", corpus_types.len());
+    println!("Output directory: {:?}", output_dir);
+    println!();
+
+    // Parameters for synthetic corpora
+    let synthetic_corpus_len = 20000;
+    let num_samples = 50u32;
+
+    // Filter strategies if specified
+    let selected_strategies: Vec<&Box<dyn NamedStrategy + Send + Sync>> =
+        if let Some(ids) = strategy_ids {
+            STRATEGIES
+                .iter()
+                .filter(|s| ids.contains(&s.id()))
+                .collect()
+        } else {
+            STRATEGIES.iter().collect()
+        };
+
+    println!(
+        "Selected strategies ({}): {}",
+        selected_strategies.len(),
+        selected_strategies
+            .iter()
+            .map(|s| s.id())
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    println!();
+
+    // Collect all corpus data first
+    let mut all_corpus_data = Vec::new();
+
+    for corpus_type in corpus_types {
+        println!("Processing corpus: {}", corpus_type);
+
+        let corpus_entries: Vec<CorpusEntry> =
+            load_corpus(corpus_type, synthetic_corpus_len, num_samples);
+
+        println!("  Loaded {} entries", corpus_entries.len());
+
+        // Run all strategies on all entries and collect sizes
+        let mut strategy_results: Vec<Vec<usize>> = Vec::new();
+        for strategy in &selected_strategies {
+            let entry_results = corpus_entries
+                .iter()
+                .map(|entry| strategy.encode(&entry.data).len())
+                .collect::<Vec<_>>();
+            strategy_results.push(entry_results);
+        }
+
+        all_corpus_data.push((corpus_type.clone(), strategy_results));
+    }
+
+    // Generate a single HTML file with all charts
+    println!("\nRendering all charts in one HTML file...");
+    render_all_charts_to_svgs(&all_corpus_data, &selected_strategies, &output_dir).unwrap();
+
+    println!("Done!");
+}

@@ -4,17 +4,8 @@ use clap::{Arg, Command, builder::PossibleValue};
 use comfy_table::{Cell, Table, presets::UTF8_FULL};
 use set_encoding_playground::{
     Ranges,
-    corpus::{
-        CorpusEntry,
-        google_fonts_json::parse_google_fonts,
-        nam_files::{parse_nam_files, parse_subset_slices_files},
-        synthetic::{
-            synthetic_corpus, synthetic_corpus_clustered, synthetic_corpus_clustered_geometric,
-            synthetic_corpus_density_autocorr_grid, synthetic_corpus_density_cluster_grid,
-            synthetic_corpus_mixed, synthetic_corpus_varying_autocorr,
-        },
-        ucd::parse_ucd_directory,
-    },
+    corpus::CorpusEntry,
+    corpus_config::{corpus_possible_values, load_corpus},
     strategy::{DEFAULT_STRATEGY_IDS, NamedStrategy, STRATEGIES},
 };
 
@@ -57,43 +48,8 @@ fn main() {
                 .long("corpus")
                 .value_name("TYPE")
                 .help("Select the corpus to use")
-                .value_parser([
-                    PossibleValue::new("nam-files")
-                        .help("Sets of Unicode codepoints per language from .nam files. These contain a mix of extremely sparse (long gaps in coverage), extremely dense (long ranges of full coverage), and mixed-density data."),
-                    PossibleValue::new("subset-slices")
-                        .help("Sets of Unicode codepoints split by usage within each language from Google Fonts slicing strategies. Expected to be less dense than nam-files."),
-                    PossibleValue::new("ucd")
-                        .help("Unicode Character Database properties (binary and enumerated). Contains sets for properties like Script, Block, White_Space, etc."),
-                    PossibleValue::new("language-membership")
-                        .help("Bitsets where density increases within each set. Tests performance with non-uniform density distribution."),
-                    PossibleValue::new("synthetic")
-                        .help("Sets of random bits with increasing densities (0-100%). Uniform random distribution."),
-                    PossibleValue::new("synthetic-clustered-weak")
-                        .help("Synthetic data with weak clustering (local correlation=0.5). Moderate runs of set/unset values."),
-                    PossibleValue::new("synthetic-clustered-strong")
-                        .help("Synthetic data with strong clustering (local correlation=0.9). Long runs of set/unset values."),
-                    PossibleValue::new("synthetic-clustered-extreme")
-                        .help("Synthetic data with extreme clustering (local correlation=0.99). Very long runs mimicking real-world patterns."),
-                    PossibleValue::new("synthetic-varying-autocorr-10")
-                        .help("Synthetic data at fixed 10% density with varying local correlation (0.0 to 0.99)."),
-                    PossibleValue::new("synthetic-varying-autocorr-50")
-                        .help("Synthetic data at fixed 50% density with varying local correlation (0.0 to 0.99)."),
-                    PossibleValue::new("synthetic-varying-autocorr-90")
-                        .help("Synthetic data at fixed 90% density with varying local correlation (0.0 to 0.99)."),
-                    PossibleValue::new("synthetic-varying-cluster-10")
-                        .help("Synthetic data at fixed 10% density with varying cluster strength (0.0 to 20.0). Uses geometric model."),
-                    PossibleValue::new("synthetic-varying-cluster-50")
-                        .help("Synthetic data at fixed 50% density with varying cluster strength (0.0 to 20.0). Uses geometric model."),
-                    PossibleValue::new("synthetic-varying-cluster-90")
-                        .help("Synthetic data at fixed 90% density with varying cluster strength (0.0 to 20.0). Uses geometric model."),
-                    PossibleValue::new("synthetic-grid")
-                        .help("2D grid of density × local correlation for heatmap/3D visualization."),
-                    PossibleValue::new("synthetic-grid-cluster")
-                        .help("2D grid of density × cluster strength (geometric model) for heatmap/3D visualization."),
-                    PossibleValue::new("synthetic-mixed")
-                        .help("Synthetic data with mixed dense/sparse/medium regions mimicking real-world patterns."),
-                ])
-                .default_value("nam-files")
+                .value_parser(corpus_possible_values())
+                .default_value("nam-files"),
         )
         .arg(
             Arg::new("strategies")
@@ -104,28 +60,29 @@ fn main() {
                 .value_delimiter(',')
                 .default_values(DEFAULT_STRATEGY_IDS)
                 .value_parser(
-                    STRATEGIES.iter()
+                    STRATEGIES
+                        .iter()
                         .map(|s| PossibleValue::new(s.id()).help(s.name()))
-                        .collect::<Vec<_>>()
-                )
+                        .collect::<Vec<_>>(),
+                ),
         )
         .arg(
             Arg::new("list-strategies")
                 .long("list-strategies")
                 .action(clap::ArgAction::SetTrue)
-                .help("List all available strategy IDs and exit")
+                .help("List all available strategy IDs and exit"),
         )
         .arg(
             Arg::new("compressed")
                 .long("compressed")
                 .action(clap::ArgAction::SetTrue)
-                .help("Outputs the compressed sizes of the structures.")
+                .help("Outputs the compressed sizes of the structures."),
         )
         .arg(
             Arg::new("cumulative")
                 .long("cumulative")
                 .action(clap::ArgAction::SetTrue)
-                .help("Outputs the accumulated sizes of the structures.")
+                .help("Outputs the accumulated sizes of the structures."),
         )
         .get_matches();
 
@@ -154,56 +111,8 @@ fn main() {
     let synthetic_corpus_len = 20000;
     let num_samples = 50u32;
 
-    let corpus_files = match corpus_type.as_str() {
-        "nam-files" => {
-            let mut files = parse_nam_files("corpus/nam_files", None).unwrap();
-            files.sort_by_key(|entry| entry.data.len());
-            files
-        }
-        "subset-slices" => parse_subset_slices_files("corpus/subset_slices", None).unwrap(),
-        "ucd" => parse_ucd_directory("corpus/ucd").unwrap(),
-        "language-membership" => {
-            let mut files = parse_google_fonts("corpus/google-fonts.json").unwrap();
-            files.sort_by_key(|entry| entry.data.len());
-            files
-        }
-        "synthetic" => synthetic_corpus(synthetic_corpus_len, num_samples),
-        "synthetic-clustered-weak" => {
-            synthetic_corpus_clustered(synthetic_corpus_len, 0.5, num_samples)
-        }
-        "synthetic-clustered-strong" => {
-            synthetic_corpus_clustered(synthetic_corpus_len, 0.9, num_samples)
-        }
-        "synthetic-clustered-extreme" => {
-            synthetic_corpus_clustered(synthetic_corpus_len, 0.99, num_samples)
-        }
-        "synthetic-varying-autocorr-10" => {
-            synthetic_corpus_varying_autocorr(synthetic_corpus_len, 0.10, num_samples)
-        }
-        "synthetic-varying-autocorr-50" => {
-            synthetic_corpus_varying_autocorr(synthetic_corpus_len, 0.50, num_samples)
-        }
-        "synthetic-varying-autocorr-90" => {
-            synthetic_corpus_varying_autocorr(synthetic_corpus_len, 0.90, num_samples)
-        }
-        "synthetic-varying-cluster-10" => {
-            synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.10, num_samples, 20.0)
-        }
-        "synthetic-varying-cluster-50" => {
-            synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.50, num_samples, 20.0)
-        }
-        "synthetic-varying-cluster-90" => {
-            synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.90, num_samples, 20.0)
-        }
-        "synthetic-grid" => synthetic_corpus_density_autocorr_grid(synthetic_corpus_len, 10, 10),
-        "synthetic-grid-cluster" => {
-            synthetic_corpus_density_cluster_grid(synthetic_corpus_len, 10, 10, 20.0)
-        }
-        "synthetic-mixed" => {
-            synthetic_corpus_mixed(synthetic_corpus_len, 10, (50, 500), num_samples)
-        }
-        _ => unreachable!("Invalid corpus type"),
-    };
+    let corpus_files = load_corpus(corpus_type, synthetic_corpus_len as usize, num_samples);
+
     let mut table = Table::new();
     table.load_preset(UTF8_FULL);
     let mut sum = vec![0usize; selected_strategies.len()];

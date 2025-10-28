@@ -4,6 +4,8 @@ This is a repository for testing with various ways to compress sets of integers,
 
 The project comes with a CLI for benchmarking compressors against both real-world corpora and synthetic datasets that vary density and clustering characteristics.
 
+Full disclosure: a lot of the supporting code (dataset parsing, synthetic data generation, parts of the CLI) was AI-written. The encoding strategies themselves were handwritten. None of this code is intended to be production-ready; it's structured around being able to easily compare various encoding strategies instead of things like speed or memory usage.
+
 ## Encoding strategies
 
 There are a variety of encoding strategies (and combinations of encoding strategies). Some of them are:
