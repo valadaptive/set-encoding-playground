@@ -97,7 +97,7 @@ pub fn parse_nam_files<P: AsRef<Path>>(
 /// Parse a subset slices file (text proto format) into corpus entries.
 ///
 /// The files contain text proto format with the following structure:
-/// ```
+/// ```text
 /// subsets {
 ///   codepoints: <number> # comment
 ///   codepoints: <number> # comment

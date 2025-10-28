@@ -154,6 +154,54 @@ pub fn levenshtein_decode(input: &mut &BitSlice<u8, Msb0>) -> Option<u32> {
     Some(num)
 }
 
+pub trait PrefixCode {
+    fn encode(&self, x: u32, output: &mut BitVec<u8, Msb0>);
+    fn decode(&self, input: &mut &BitSlice<u8, Msb0>) -> Option<u32>;
+}
+
+#[derive(Clone, Copy)]
+pub struct GammaCode;
+impl PrefixCode for GammaCode {
+    fn encode(&self, x: u32, output: &mut BitVec<u8, Msb0>) {
+        gamma_encode(x, output);
+    }
+
+    fn decode(&self, input: &mut &BitSlice<u8, Msb0>) -> Option<u32> {
+        gamma_decode(input)
+    }
+}
+#[derive(Clone, Copy)]
+pub struct DeltaCode;
+impl PrefixCode for DeltaCode {
+    fn encode(&self, x: u32, output: &mut BitVec<u8, Msb0>) {
+        delta_encode(x, output);
+    }
+
+    fn decode(&self, input: &mut &BitSlice<u8, Msb0>) -> Option<u32> {
+        delta_decode(input)
+    }
+}
+pub struct GolombRiceCode(u32);
+impl PrefixCode for GolombRiceCode {
+    fn encode(&self, x: u32, output: &mut BitVec<u8, Msb0>) {
+        golomb_rice_encode(x - 1, output, self.0);
+    }
+
+    fn decode(&self, input: &mut &BitSlice<u8, Msb0>) -> Option<u32> {
+        Some(golomb_rice_decode(input, self.0)? + 1)
+    }
+}
+pub struct LevenshteinCode;
+impl PrefixCode for LevenshteinCode {
+    fn encode(&self, x: u32, output: &mut BitVec<u8, Msb0>) {
+        levenshtein_encode(x - 1, output);
+    }
+
+    fn decode(&self, input: &mut &BitSlice<u8, Msb0>) -> Option<u32> {
+        Some(levenshtein_decode(input)? + 1)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

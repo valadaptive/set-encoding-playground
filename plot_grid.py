@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+
+# This is mostly Claudeslop; here be dragons!
+
 """
 Visualize compression algorithm performance across density ×     sns.heatmap(pivot, annot=False, fmt='.0f', cmap='infernofor idx, strategy in enumerate(strategies):
     pivot = df_grid.pivot(index='param', columns='density', values=strategy)

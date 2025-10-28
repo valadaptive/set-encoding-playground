@@ -1,8 +1,8 @@
 use std::{io, iter::Peekable, ops::RangeInclusive};
 
 pub mod corpus;
-pub mod elias_coding;
 pub mod elias_fano;
+pub mod prefix_code;
 pub mod strategy;
 
 pub fn write_varint<T: std::io::Write>(mut n: u32, dest: &mut T) -> io::Result<()> {

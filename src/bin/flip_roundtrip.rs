@@ -1,4 +1,7 @@
-use set_encoding_playground::strategy::{FlipCodingStrategy, GammaCode, Strategy};
+use set_encoding_playground::{
+    prefix_code::GammaCode,
+    strategy::{FlipCodingStrategy, Strategy},
+};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();

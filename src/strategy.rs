@@ -8,26 +8,22 @@ use bitvec::{
 
 use crate::{
     Ranges,
-    elias_coding::{
-        delta_decode, delta_encode, gamma_decode, gamma_encode, golomb_rice_decode,
-        golomb_rice_encode, levenshtein_decode, levenshtein_encode,
-    },
     elias_fano::EliasFano,
+    prefix_code::{DeltaCode, GammaCode, GolombRiceCode, LevenshteinCode, PrefixCode},
     read_varint, write_varint,
 };
 
 pub trait Strategy {
-    fn name(&self) -> &'static str;
     fn encode(&self, items: &[u32]) -> Vec<u8>;
     fn decode(&self, input: &[u8]) -> Vec<u32>;
 }
 
+pub trait NamedStrategy: Strategy {
+    fn name(&self) -> &'static str;
+}
+
 pub struct ArrayOfIntegersStrategy;
 impl Strategy for ArrayOfIntegersStrategy {
-    fn name(&self) -> &'static str {
-        "plain array of integers"
-    }
-
     fn encode(&self, items: &[u32]) -> Vec<u8> {
         let mut dest = vec![0u8; items.len() * 4];
         for (chunk, item) in dest.chunks_exact_mut(4).zip(items.iter()) {
@@ -43,13 +39,14 @@ impl Strategy for ArrayOfIntegersStrategy {
             .collect()
     }
 }
+impl NamedStrategy for ArrayOfIntegersStrategy {
+    fn name(&self) -> &'static str {
+        "plain array of integers"
+    }
+}
 
 pub struct ArrayOfVarIntsStrategy;
 impl Strategy for ArrayOfVarIntsStrategy {
-    fn name(&self) -> &'static str {
-        "array of LEB128 integers"
-    }
-
     fn encode(&self, items: &[u32]) -> Vec<u8> {
         let mut dest = Vec::new();
         for item in items {
@@ -67,13 +64,14 @@ impl Strategy for ArrayOfVarIntsStrategy {
         dest
     }
 }
+impl NamedStrategy for ArrayOfVarIntsStrategy {
+    fn name(&self) -> &'static str {
+        "array of LEB128 integers"
+    }
+}
 
 pub struct ArrayOfDeltaVarIntsStrategy;
 impl Strategy for ArrayOfDeltaVarIntsStrategy {
-    fn name(&self) -> &'static str {
-        "delta-coded LEB128 ints"
-    }
-
     fn encode(&self, items: &[u32]) -> Vec<u8> {
         let mut dest = Vec::new();
         let mut prev = 0;
@@ -96,57 +94,14 @@ impl Strategy for ArrayOfDeltaVarIntsStrategy {
         dest
     }
 }
-
-pub trait PrefixCode {
-    fn encode(&self, x: u32, output: &mut BitVec<u8, Msb0>);
-    fn decode(&self, input: &mut &BitSlice<u8, Msb0>) -> Option<u32>;
-}
-
-#[derive(Clone, Copy)]
-pub struct GammaCode;
-impl PrefixCode for GammaCode {
-    fn encode(&self, x: u32, output: &mut BitVec<u8, Msb0>) {
-        gamma_encode(x, output);
-    }
-
-    fn decode(&self, input: &mut &BitSlice<u8, Msb0>) -> Option<u32> {
-        gamma_decode(input)
-    }
-}
-#[derive(Clone, Copy)]
-struct DeltaCode;
-impl PrefixCode for DeltaCode {
-    fn encode(&self, x: u32, output: &mut BitVec<u8, Msb0>) {
-        delta_encode(x, output);
-    }
-
-    fn decode(&self, input: &mut &BitSlice<u8, Msb0>) -> Option<u32> {
-        delta_decode(input)
-    }
-}
-struct GolombRiceCode(u32);
-impl PrefixCode for GolombRiceCode {
-    fn encode(&self, x: u32, output: &mut BitVec<u8, Msb0>) {
-        golomb_rice_encode(x - 1, output, self.0);
-    }
-
-    fn decode(&self, input: &mut &BitSlice<u8, Msb0>) -> Option<u32> {
-        Some(golomb_rice_decode(input, self.0)? + 1)
-    }
-}
-struct LevenshteinCode;
-impl PrefixCode for LevenshteinCode {
-    fn encode(&self, x: u32, output: &mut BitVec<u8, Msb0>) {
-        levenshtein_encode(x - 1, output);
-    }
-
-    fn decode(&self, input: &mut &BitSlice<u8, Msb0>) -> Option<u32> {
-        Some(levenshtein_decode(input)? + 1)
+impl NamedStrategy for ArrayOfDeltaVarIntsStrategy {
+    fn name(&self) -> &'static str {
+        "delta-coded LEB128 ints"
     }
 }
 
 pub struct ArrayOfPrefixCodedIntsStrategy<T: PrefixCode>(T);
-impl<T: PrefixCode> ArrayOfPrefixCodedIntsStrategy<T> {
+impl<T: PrefixCode> Strategy for ArrayOfPrefixCodedIntsStrategy<T> {
     fn encode(&self, items: &[u32]) -> Vec<u8> {
         let mut bits = BitVec::<u8, Msb0>::new();
         let mut prev = u32::MAX;
@@ -156,7 +111,6 @@ impl<T: PrefixCode> ArrayOfPrefixCodedIntsStrategy<T> {
         }
         bits.into_vec()
     }
-
     fn decode(&self, mut input: &[u8]) -> Vec<u32> {
         if input.is_empty() {
             return Vec::new();
@@ -174,56 +128,32 @@ impl<T: PrefixCode> ArrayOfPrefixCodedIntsStrategy<T> {
     }
 }
 
-impl Strategy for ArrayOfPrefixCodedIntsStrategy<GammaCode> {
+impl NamedStrategy for ArrayOfPrefixCodedIntsStrategy<GammaCode> {
     fn name(&self) -> &'static str {
         "gamma-coded deltas"
     }
-    fn encode(&self, items: &[u32]) -> Vec<u8> {
-        self.encode(items)
-    }
-    fn decode(&self, input: &[u8]) -> Vec<u32> {
-        self.decode(input)
-    }
 }
 
-impl Strategy for ArrayOfPrefixCodedIntsStrategy<DeltaCode> {
+impl NamedStrategy for ArrayOfPrefixCodedIntsStrategy<DeltaCode> {
     fn name(&self) -> &'static str {
         "delta-coded deltas"
     }
-    fn encode(&self, items: &[u32]) -> Vec<u8> {
-        self.encode(items)
-    }
-    fn decode(&self, input: &[u8]) -> Vec<u32> {
-        self.decode(input)
-    }
 }
 
-impl Strategy for ArrayOfPrefixCodedIntsStrategy<GolombRiceCode> {
+impl NamedStrategy for ArrayOfPrefixCodedIntsStrategy<GolombRiceCode> {
     fn name(&self) -> &'static str {
         "Golomb-Rice-coded deltas"
     }
-    fn encode(&self, items: &[u32]) -> Vec<u8> {
-        self.encode(items)
-    }
-    fn decode(&self, input: &[u8]) -> Vec<u32> {
-        self.decode(input)
-    }
 }
 
-impl Strategy for ArrayOfPrefixCodedIntsStrategy<LevenshteinCode> {
+impl NamedStrategy for ArrayOfPrefixCodedIntsStrategy<LevenshteinCode> {
     fn name(&self) -> &'static str {
         "levenshtein-coded deltas"
-    }
-    fn encode(&self, items: &[u32]) -> Vec<u8> {
-        self.encode(items)
-    }
-    fn decode(&self, input: &[u8]) -> Vec<u32> {
-        self.decode(input)
     }
 }
 
 pub struct ArrayOfPrefixCodedRunsStrategy<T: PrefixCode>(T);
-impl<T: PrefixCode> ArrayOfPrefixCodedRunsStrategy<T> {
+impl<T: PrefixCode> Strategy for ArrayOfPrefixCodedRunsStrategy<T> {
     fn encode(&self, items: &[u32]) -> Vec<u8> {
         let ranges = Ranges::new(items.iter().copied());
 
@@ -238,7 +168,6 @@ impl<T: PrefixCode> ArrayOfPrefixCodedRunsStrategy<T> {
         }
         bits.into_vec()
     }
-
     fn decode(&self, input: &[u8]) -> Vec<u32> {
         let mut dest = Vec::new();
         let mut input = BitSlice::<u8, Msb0>::from_slice(input);
@@ -260,48 +189,26 @@ impl<T: PrefixCode> ArrayOfPrefixCodedRunsStrategy<T> {
     }
 }
 
-impl Strategy for ArrayOfPrefixCodedRunsStrategy<GammaCode> {
+impl NamedStrategy for ArrayOfPrefixCodedRunsStrategy<GammaCode> {
     fn name(&self) -> &'static str {
         "gamma-coded run lengths"
     }
-    fn encode(&self, items: &[u32]) -> Vec<u8> {
-        self.encode(items)
-    }
-    fn decode(&self, input: &[u8]) -> Vec<u32> {
-        self.decode(input)
-    }
 }
 
-impl Strategy for ArrayOfPrefixCodedRunsStrategy<DeltaCode> {
+impl NamedStrategy for ArrayOfPrefixCodedRunsStrategy<DeltaCode> {
     fn name(&self) -> &'static str {
         "delta-coded run lengths"
     }
-    fn encode(&self, items: &[u32]) -> Vec<u8> {
-        self.encode(items)
-    }
-    fn decode(&self, input: &[u8]) -> Vec<u32> {
-        self.decode(input)
-    }
 }
 
-impl Strategy for ArrayOfPrefixCodedRunsStrategy<LevenshteinCode> {
+impl NamedStrategy for ArrayOfPrefixCodedRunsStrategy<LevenshteinCode> {
     fn name(&self) -> &'static str {
         "levenshtein-coded run lengths"
-    }
-    fn encode(&self, items: &[u32]) -> Vec<u8> {
-        self.encode(items)
-    }
-    fn decode(&self, input: &[u8]) -> Vec<u32> {
-        self.decode(input)
     }
 }
 
 pub struct VarIntRangeStrategy;
 impl Strategy for VarIntRangeStrategy {
-    fn name(&self) -> &'static str {
-        "LEB128 + ranges"
-    }
-
     fn encode(&self, items: &[u32]) -> Vec<u8> {
         let mut dest = Vec::new();
         let mut prev = 0;
@@ -343,13 +250,14 @@ impl Strategy for VarIntRangeStrategy {
         dest
     }
 }
+impl NamedStrategy for VarIntRangeStrategy {
+    fn name(&self) -> &'static str {
+        "LEB128 + ranges"
+    }
+}
 
 pub struct BitSetStrategy;
 impl Strategy for BitSetStrategy {
-    fn name(&self) -> &'static str {
-        "plain bitset"
-    }
-
     fn encode(&self, items: &[u32]) -> Vec<u8> {
         let Some(last) = items.last().copied() else {
             return Vec::new();
@@ -377,13 +285,14 @@ impl Strategy for BitSetStrategy {
         bits.iter_ones().map(|idx| idx as u32 + start).collect()
     }
 }
+impl NamedStrategy for BitSetStrategy {
+    fn name(&self) -> &'static str {
+        "plain bitset"
+    }
+}
 
 pub struct CompressedBitSetStrategy;
 impl Strategy for CompressedBitSetStrategy {
-    fn name(&self) -> &'static str {
-        "zlib'd bitset"
-    }
-
     fn encode(&self, items: &[u32]) -> Vec<u8> {
         miniz_oxide::deflate::compress_to_vec(&BitSetStrategy.encode(items), 9)
     }
@@ -392,19 +301,16 @@ impl Strategy for CompressedBitSetStrategy {
         BitSetStrategy.decode(&miniz_oxide::inflate::decompress_to_vec(input).unwrap())
     }
 }
+impl NamedStrategy for CompressedBitSetStrategy {
+    fn name(&self) -> &'static str {
+        "zlib'd bitset"
+    }
+}
 
 pub struct TripleDensityStrategy {
     elias_fano: bool,
 }
 impl Strategy for TripleDensityStrategy {
-    fn name(&self) -> &'static str {
-        if self.elias_fano {
-            "triple density + E-F"
-        } else {
-            "triple density"
-        }
-    }
-
     fn encode(&self, items: &[u32]) -> Vec<u8> {
         let ranges = Ranges::new(items.iter().copied()).collect::<Vec<_>>();
         let threshold = if self.elias_fano { 64 } else { 16 };
@@ -552,9 +458,18 @@ impl Strategy for TripleDensityStrategy {
         dest.into_iter().collect()
     }
 }
+impl NamedStrategy for TripleDensityStrategy {
+    fn name(&self) -> &'static str {
+        if self.elias_fano {
+            "triple density + E-F"
+        } else {
+            "triple density"
+        }
+    }
+}
 
 pub struct FlipCodingStrategy<T: PrefixCode>(pub T);
-impl<T: PrefixCode> FlipCodingStrategy<T> {
+impl<T: PrefixCode> Strategy for FlipCodingStrategy<T> {
     fn encode(&self, items: &[u32]) -> Vec<u8> {
         let mut prev = u32::MAX;
         let mut run_iter = Ranges::new(items.iter().copied()).flat_map(|range| {
@@ -637,7 +552,9 @@ impl<T: PrefixCode> FlipCodingStrategy<T> {
 
         result
     }
+}
 
+impl<T: PrefixCode> FlipCodingStrategy<T> {
     pub fn decode_ranges(&self, input: &[u8]) -> Vec<RangeInclusive<u32>> {
         if input.is_empty() {
             return Vec::new();
@@ -743,43 +660,21 @@ impl<T: PrefixCode> FlipCodingStrategy<T> {
     }
 }
 
-impl Strategy for FlipCodingStrategy<GammaCode> {
+impl NamedStrategy for FlipCodingStrategy<GammaCode> {
     fn name(&self) -> &'static str {
         "flip coding (gamma)"
     }
-
-    fn encode(&self, items: &[u32]) -> Vec<u8> {
-        self.encode(items)
-    }
-
-    fn decode(&self, input: &[u8]) -> Vec<u32> {
-        self.decode(input)
-    }
 }
-impl Strategy for FlipCodingStrategy<DeltaCode> {
+
+impl NamedStrategy for FlipCodingStrategy<DeltaCode> {
     fn name(&self) -> &'static str {
         "flip coding (delta)"
     }
-
-    fn encode(&self, items: &[u32]) -> Vec<u8> {
-        self.encode(items)
-    }
-
-    fn decode(&self, input: &[u8]) -> Vec<u32> {
-        self.decode(input)
-    }
 }
-impl Strategy for FlipCodingStrategy<LevenshteinCode> {
+
+impl NamedStrategy for FlipCodingStrategy<LevenshteinCode> {
     fn name(&self) -> &'static str {
         "flip coding (levenshtein)"
-    }
-
-    fn encode(&self, items: &[u32]) -> Vec<u8> {
-        self.encode(items)
-    }
-
-    fn decode(&self, input: &[u8]) -> Vec<u32> {
-        self.decode(input)
     }
 }
 
@@ -798,8 +693,8 @@ impl CurSymbol {
     }
 }
 
-pub struct FlipCodingStrategy2<T: PrefixCode + Copy>(pub T);
-impl<T: PrefixCode + Copy> FlipCodingStrategy2<T> {
+pub struct FlipCodingReferenceImpl<T: PrefixCode + Copy>(pub T);
+impl<T: PrefixCode + Copy> Strategy for FlipCodingReferenceImpl<T> {
     fn encode(&self, items: &[u32]) -> Vec<u8> {
         if items.is_empty() {
             return Vec::new();
@@ -864,26 +759,14 @@ impl<T: PrefixCode + Copy> FlipCodingStrategy2<T> {
         dest
     }
 }
-impl Strategy for FlipCodingStrategy2<GammaCode> {
+impl NamedStrategy for FlipCodingReferenceImpl<GammaCode> {
     fn name(&self) -> &'static str {
         "flip coding (gamma)"
-    }
-
-    fn encode(&self, items: &[u32]) -> Vec<u8> {
-        self.encode(items)
-    }
-
-    fn decode(&self, input: &[u8]) -> Vec<u32> {
-        self.decode(input)
     }
 }
 
 pub struct EliasFanoStrategy;
 impl Strategy for EliasFanoStrategy {
-    fn name(&self) -> &'static str {
-        "Elias-Fano"
-    }
-
     fn encode(&self, items: &[u32]) -> Vec<u8> {
         let mut dest = Vec::new();
         if items.is_empty() {
@@ -903,8 +786,13 @@ impl Strategy for EliasFanoStrategy {
         ef.to_values()
     }
 }
+impl NamedStrategy for EliasFanoStrategy {
+    fn name(&self) -> &'static str {
+        "Elias-Fano"
+    }
+}
 
-pub static STRATEGIES: LazyLock<Vec<Box<dyn Strategy + Send + Sync>>> = LazyLock::new(|| {
+pub static STRATEGIES: LazyLock<Vec<Box<dyn NamedStrategy + Send + Sync>>> = LazyLock::new(|| {
     vec![
         //Box::new(ArrayOfIntegersStrategy),
         //Box::new(ArrayOfVarIntsStrategy),
@@ -917,7 +805,7 @@ pub static STRATEGIES: LazyLock<Vec<Box<dyn Strategy + Send + Sync>>> = LazyLock
         //Box::new(ArrayOfPrefixCodedRunsStrategy(DeltaCode)),
         //Box::new(ArrayOfPrefixCodedRunsStrategy(LevenshteinCode)),
         Box::new(FlipCodingStrategy(GammaCode)),
-        //Box::new(FlipCodingStrategy2(GammaCode)),
+        //Box::new(FlipCodingReferenceImpl(GammaCode)),
         //Box::new(FlipCodingStrategy(DeltaCode)),
         //Box::new(FlipCodingStrategy(LevenshteinCode)),
         //Box::new(VarIntRangeStrategy),

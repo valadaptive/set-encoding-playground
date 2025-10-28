@@ -2,11 +2,12 @@ use bitvec::{order::Msb0, slice::BitSlice};
 use set_encoding_playground::{
     Ranges,
     corpus::synthetic::synthetic_corpus,
-    strategy::{FlipCodingStrategy, FlipCodingStrategy2, GammaCode, PrefixCode, Strategy},
+    prefix_code::{GammaCode, PrefixCode as _},
+    strategy::{FlipCodingReferenceImpl, FlipCodingStrategy, Strategy},
 };
 
 fn compare(nums: &[u32]) {
-    let strategy = FlipCodingStrategy2(GammaCode);
+    let strategy = FlipCodingReferenceImpl(GammaCode);
     let flip_coded = strategy.encode(&nums);
     let flip_runs = {
         let mut dest = Vec::new();
@@ -65,7 +66,7 @@ fn main() {
         .map(|n| n.parse::<u32>().unwrap())
         .collect::<Vec<_>>();
 
-    let strategy = FlipCodingStrategy2(GammaCode);
+    let strategy = FlipCodingReferenceImpl(GammaCode);
     let flip_coded = strategy.encode(&nums);
     let flip_runs = {
         let mut dest = Vec::new();

@@ -9,13 +9,13 @@ use set_encoding_playground::{
         google_fonts_json::parse_google_fonts,
         nam_files::{parse_nam_files, parse_subset_slices_files},
         synthetic::{
-            synthetic_corpus, synthetic_corpus_clustered, synthetic_corpus_density_autocorr_grid,
-            synthetic_corpus_density_runlength_grid, synthetic_corpus_mixed, synthetic_corpus_runs,
-            synthetic_corpus_varying_autocorr,
+            synthetic_corpus, synthetic_corpus_clustered, synthetic_corpus_clustered_geometric,
+            synthetic_corpus_density_autocorr_grid, synthetic_corpus_density_cluster_grid,
+            synthetic_corpus_mixed, synthetic_corpus_varying_autocorr,
         },
         ucd::parse_ucd_directory,
     },
-    strategy::{STRATEGIES, Strategy},
+    strategy::{NamedStrategy, STRATEGIES},
 };
 
 struct StrategyResult {
@@ -23,7 +23,7 @@ struct StrategyResult {
     compressed: Vec<u8>,
 }
 
-fn run_strategy<T: Strategy + ?Sized>(strategy: &T, input: &[u32]) -> StrategyResult {
+fn run_strategy<T: NamedStrategy + ?Sized>(strategy: &T, input: &[u32]) -> StrategyResult {
     let encoded = strategy.encode(input);
     let decoded = strategy.decode(&encoded);
     //assert_eq!(input, &decoded, "{}", strategy.name());
@@ -67,27 +67,27 @@ fn main() {
                     PossibleValue::new("synthetic")
                         .help("Sets of random bits with increasing densities (0-100%). Uniform random distribution."),
                     PossibleValue::new("synthetic-clustered-weak")
-                        .help("Synthetic data with weak clustering (autocorrelation=0.5). Moderate runs of set/unset values."),
+                        .help("Synthetic data with weak clustering (local correlation=0.5). Moderate runs of set/unset values."),
                     PossibleValue::new("synthetic-clustered-strong")
-                        .help("Synthetic data with strong clustering (autocorrelation=0.9). Long runs of set/unset values."),
+                        .help("Synthetic data with strong clustering (local correlation=0.9). Long runs of set/unset values."),
                     PossibleValue::new("synthetic-clustered-extreme")
-                        .help("Synthetic data with extreme clustering (autocorrelation=0.99). Very long runs mimicking real-world patterns."),
+                        .help("Synthetic data with extreme clustering (local correlation=0.99). Very long runs mimicking real-world patterns."),
                     PossibleValue::new("synthetic-varying-autocorr-10")
-                        .help("Synthetic data at fixed 10% density with varying autocorrelation (0.0 to 0.99)."),
+                        .help("Synthetic data at fixed 10% density with varying local correlation (0.0 to 0.99)."),
                     PossibleValue::new("synthetic-varying-autocorr-50")
-                        .help("Synthetic data at fixed 50% density with varying autocorrelation (0.0 to 0.99)."),
+                        .help("Synthetic data at fixed 50% density with varying local correlation (0.0 to 0.99)."),
                     PossibleValue::new("synthetic-varying-autocorr-90")
-                        .help("Synthetic data at fixed 90% density with varying autocorrelation (0.0 to 0.99)."),
+                        .help("Synthetic data at fixed 90% density with varying local correlation (0.0 to 0.99)."),
+                    PossibleValue::new("synthetic-varying-cluster-10")
+                        .help("Synthetic data at fixed 10% density with varying cluster strength (0.0 to 20.0). Uses geometric model."),
+                    PossibleValue::new("synthetic-varying-cluster-50")
+                        .help("Synthetic data at fixed 50% density with varying cluster strength (0.0 to 20.0). Uses geometric model."),
+                    PossibleValue::new("synthetic-varying-cluster-90")
+                        .help("Synthetic data at fixed 90% density with varying cluster strength (0.0 to 20.0). Uses geometric model."),
                     PossibleValue::new("synthetic-grid")
-                        .help("2D grid of density × autocorrelation for heatmap/3D visualization."),
-                    PossibleValue::new("synthetic-grid-runlength")
-                        .help("2D grid of density × run-length for heatmap/3D visualization."),
-                    PossibleValue::new("synthetic-runs-small")
-                        .help("Synthetic data with small explicit clusters (avg run length=10)."),
-                    PossibleValue::new("synthetic-runs-medium")
-                        .help("Synthetic data with medium explicit clusters (avg run length=100)."),
-                    PossibleValue::new("synthetic-runs-large")
-                        .help("Synthetic data with large explicit clusters (avg run length=1000)."),
+                        .help("2D grid of density × local correlation for heatmap/3D visualization."),
+                    PossibleValue::new("synthetic-grid-cluster")
+                        .help("2D grid of density × cluster strength (geometric model) for heatmap/3D visualization."),
                     PossibleValue::new("synthetic-mixed")
                         .help("Synthetic data with mixed dense/sparse/medium regions mimicking real-world patterns."),
                 ])
@@ -145,13 +145,19 @@ fn main() {
         "synthetic-varying-autocorr-90" => {
             synthetic_corpus_varying_autocorr(synthetic_corpus_len, 0.90, num_samples)
         }
-        "synthetic-grid" => synthetic_corpus_density_autocorr_grid(synthetic_corpus_len, 10, 10),
-        "synthetic-grid-runlength" => {
-            synthetic_corpus_density_runlength_grid(synthetic_corpus_len, 10, 10, 1000.0)
+        "synthetic-varying-cluster-10" => {
+            synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.10, num_samples, 20.0)
         }
-        "synthetic-runs-small" => synthetic_corpus_runs(synthetic_corpus_len, 10.0, num_samples),
-        "synthetic-runs-medium" => synthetic_corpus_runs(synthetic_corpus_len, 100.0, num_samples),
-        "synthetic-runs-large" => synthetic_corpus_runs(synthetic_corpus_len, 1000.0, num_samples),
+        "synthetic-varying-cluster-50" => {
+            synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.50, num_samples, 20.0)
+        }
+        "synthetic-varying-cluster-90" => {
+            synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.90, num_samples, 20.0)
+        }
+        "synthetic-grid" => synthetic_corpus_density_autocorr_grid(synthetic_corpus_len, 10, 10),
+        "synthetic-grid-cluster" => {
+            synthetic_corpus_density_cluster_grid(synthetic_corpus_len, 10, 10, 20.0)
+        }
         "synthetic-mixed" => {
             synthetic_corpus_mixed(synthetic_corpus_len, 10, (50, 500), num_samples)
         }
