@@ -230,15 +230,21 @@ pub fn generate_locally_correlated(
 
 /// Generate a single synthetic dataset using a renewal process.
 ///
-/// Run lengths follow a geometric distribution with parameter p = 1/(1 + cluster_strength).
+/// Run lengths follow a geometric distribution with exponentially scaled mean.
 ///
 /// # Parameters
 /// * `len` - The size of the universe
 /// * `density` - Target overall density (0.0 to 1.0)
-/// * `cluster_strength` - Controls run lengths:
-///   - 0.0: Uniform random (each bit independent)
-///   - 1.0: Moderate clustering (avg run length = 2)
-///   - 10.0: Strong clustering (avg run length = 11)
+/// * `cluster_strength` - Controls run lengths using exponential scaling (base 2):
+///   - 0.0: Uniform random (avg run length = 1)
+///   - 1.0: Weak clustering (avg run length = 2)
+///   - 2.0: Moderate clustering (avg run length = 4)
+///   - 3.0: Strong clustering (avg run length = 8)
+///   - 4.0: Very strong clustering (avg run length = 16)
+///
+///   Rationale: Run-length coding saves ~log₂(L) bits per run of length L.
+///   Using L = 2^cluster_strength makes compression size decrease approximately
+///   linearly with cluster_strength (one bit saved per unit increase).
 /// * `seed` - Random seed for reproducibility
 pub fn generate_clustered_geometric(
     len: usize,
@@ -258,9 +264,11 @@ pub fn generate_clustered_geometric(
 
     while pos < len {
         // Generate run length from geometric distribution
-        // Mean run length = 1 + cluster_strength
+        // Use base-2 exponential scaling: mean_run_length = 2^cluster_strength
+        // This makes compression size decrease ~linearly with cluster_strength
+        // because run-length coding saves ~log₂(L) bits per run of length L
         let run_length = if cluster_strength > 0.0 {
-            let mean_run_length = 1.0 + cluster_strength;
+            let mean_run_length = cluster_strength.exp2(); // 2^cluster_strength
             let p = 1.0 / mean_run_length;
 
             // Sample from geometric distribution: Geo(p)
@@ -321,7 +329,7 @@ pub fn synthetic_corpus_clustered_geometric(
             (sample_idx as u64) * 5000,
         );
 
-        let avg_run_length = 1.0 + cluster_strength;
+        let avg_run_length = cluster_strength.exp2(); // 2^cluster_strength
         corpus.push(CorpusEntry {
             name: format!(
                 "{:.0}% density, cluster={:.2} (avg_run={:.1})",

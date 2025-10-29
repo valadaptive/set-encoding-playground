@@ -91,13 +91,13 @@ pub fn load_corpus(
             synthetic_corpus_varying_autocorr(synthetic_corpus_len, 0.90, num_samples)
         }
         "synthetic-varying-cluster-10" => {
-            synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.10, num_samples, 20.0)
+            synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.10, num_samples, 7.0)
         }
         "synthetic-varying-cluster-50" => {
-            synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.50, num_samples, 20.0)
+            synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.50, num_samples, 7.0)
         }
         "synthetic-varying-cluster-90" => {
-            synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.90, num_samples, 20.0)
+            synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.90, num_samples, 7.0)
         }
         "synthetic-grid" => {
             synthetic_corpus_density_autocorr_grid(synthetic_corpus_len, num_samples, num_samples)
@@ -106,7 +106,7 @@ pub fn load_corpus(
             synthetic_corpus_len,
             num_samples,
             num_samples,
-            20.0,
+            7.0,
         ),
         "synthetic-mixed" => {
             synthetic_corpus_mixed(synthetic_corpus_len, 10, (50, 500), num_samples)
