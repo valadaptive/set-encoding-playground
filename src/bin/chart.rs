@@ -119,9 +119,9 @@ fn render_all_charts_to_svgs(
     let html = CHART_TEMPLATE.replace("DATA_PLACEHOLDER", &charts_json);
 
     // Write temporary HTML file
-    let temp_html = PathBuf::from("/tmp").join("all_charts.html");
+    let temp_html = output_dir.join("all_charts.html");
     fs::write(&temp_html, html)?;
-    println!("  Wrote temp HTML to: {}", temp_html.display());
+    println!("  Wrote chart HTML to: {}", temp_html.display());
 
     println!("  Rendering with headless Chrome...");
 

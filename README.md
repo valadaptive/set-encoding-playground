@@ -6,18 +6,6 @@ The project comes with a CLI for benchmarking compressors against both real-worl
 
 Full disclosure: a lot of the supporting code (dataset parsing, synthetic data generation, parts of the CLI) was AI-written. The encoding strategies themselves were handwritten. None of this code is intended to be production-ready; it's structured around being able to easily compare various encoding strategies instead of things like speed or memory usage.
 
-## Encoding strategies
-
-There are a variety of encoding strategies (and combinations of encoding strategies). Some of them are:
-
-- Methods that use prefix-coded integers (a few different prefix codes have been implemented):
-  - Gap encoding: output the gaps between successive integers. Good for sparse data, bad for long runs of consecutive present integers.
-  - Run-length encoding: output the lengths of *runs* of present and absent integers. Good for encoding pure ranges; suffers on sparser or mixed data.
-  - "Flip coding": a hybrid between gap and run-length encoding. It behaves like gap coding, but when two successive integers are present, we switch to encoding the gaps between *absences*. After two successive gaps between absences, we switch back, and so on. This is the current frontrunner for all real-world corpora except the UCD.
-- [Elias-Fano encoding](https://t.holmium.no/dia/elias-fano/): the integers' lower bits are packed together, and the upper bits are stored as unary-encoded deltas. I'm not sure if I implemented this incorrectly, but it performs quite poorly. It's the best encoding for very sparse random data, but skyrockets above ~20% density. I think part of the problem is that the encoding can represent the same number multiple times sequentially; we don't ever do that, so it's just overhead.
-- "Triple density" / three data structures in a trenchcoat: roughly partition the data by density, and switch between gap/range encoding and raw bitsets. The output bitstream stores gaps between all individual values, then all ranges, then all bitsets. This feels quite kludgey, but is annoyingly good on many real-world datasets, especially since the integer encoding is LEB128 instead of some fancy prefix code.
-- A regular bitset compressed with zlib. This seems to approach the information-theoretical lower bound on synthetic corpora, but performs worse on real-world data. It's included as a reminder that synthetic benchmarks can be deceiving.
-
 ## Corpora
 
 I've included both real and synthetic corpora of data to test on. The real ones behave very differently from the synthetic ones! There's a full list in the CLI, but here are some of them:
@@ -29,6 +17,19 @@ I've included both real and synthetic corpora of data to test on. The real ones 
 - Uniformly-random integer sets (each integer has a random chance of being present or absent) with varying density.
 - Locally-correlated integer sets: the presence of each integer might depend on the previous one or might be random, depending on the correlation intensity. There are views where the correlation is uniform and the density varies, and views where the density is uniform and the correlation varies.
 - Geometrically-distributed run lengths; that is, there are runs of zeroes and ones, and their length is determined by a geometric distribution parameterized by average run length. Once again, you can slice it by density or by run length.
+
+## Encoding strategies
+
+There are a variety of encoding strategies (and combinations of encoding strategies). Some of them are:
+
+- Methods that use prefix-coded integers (a few different prefix codes have been implemented):
+  - Gap encoding: output the gaps between successive integers. Good for sparse data, bad for long runs of consecutive present integers.
+  - Run-length encoding: output the lengths of *runs* of present and absent integers. Good for encoding pure ranges; suffers on sparser or mixed data. This is the best performer on the UCD dataset.
+  - "Flip coding": a hybrid between gap and run-length encoding. It behaves like gap coding, but when two successive integers are present, we switch to encoding the gaps between *absences*. After two successive gaps between absences, we switch back, and so on. This is the current frontrunner for the `nam-files` and language membership real-world corpora.
+- [Elias-Fano encoding](https://t.holmium.no/dia/elias-fano/): the integers' lower bits are packed together, and the upper bits are stored as unary-encoded deltas. I'm not sure if I implemented this incorrectly, but it performs quite poorly. It's the best encoding for very sparse random data, but skyrockets above ~20% density. I think part of the problem is that the encoding can represent the same number multiple times sequentially; we don't ever do that, so it's just overhead.
+- [Binary interpolative coding](https://github.com/jermp/interpolative_coding): we can encode the middle element, then recursively encode the elements below and above it with fewer bits since we know their ranges are restricted. This is competitive, but can't take advantage of long run lengths very well. It's the best performer on the `nam-files` "slices" dataset.
+- "Triple density" / three data structures in a trenchcoat: roughly partition the data by density, and switch between gap/range encoding and raw bitsets. The output bitstream stores gaps between all individual values, then all ranges, then all bitsets. This feels quite kludgey, but is annoyingly good on many real-world datasets, especially since the integer encoding is LEB128 instead of some fancy prefix code.
+- A regular bitset compressed with zlib. This seems to approach the information-theoretical lower bound on synthetic corpora, but performs worse on real-world data. It's included as a reminder that synthetic benchmarks can be deceiving.
 
 ## Running it
 
