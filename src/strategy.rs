@@ -7,10 +7,7 @@ use bitvec::{
 };
 
 use crate::{
-    Ranges,
-    elias_fano::EliasFano,
-    prefix_code::{DeltaCode, GammaCode, GolombRiceCode, LevenshteinCode, PrefixCode},
-    read_varint, write_varint,
+    Ranges, binary_interpolative::{self, BitEncodingStrategy, CenteredMinimalEncoding, LeftmostMinimalEncoding, StandardEncoding}, elias_fano::EliasFano, prefix_code::{DeltaCode, GammaCode, GolombRiceCode, LevenshteinCode, PrefixCode}, read_varint, write_varint
 };
 
 pub trait Strategy {
@@ -854,6 +851,44 @@ impl NamedStrategy for EliasFanoStrategy {
     }
 }
 
+pub struct InterpolativeCodingStrategy<T: BitEncodingStrategy>(T);
+impl<T: BitEncodingStrategy> Strategy for InterpolativeCodingStrategy<T> {
+    fn encode(&self, items: &[u32]) -> Vec<u8> {
+        binary_interpolative::encode_sequence::<T, false>(&items)
+    }
+
+    fn decode(&self, input: &[u8]) -> Vec<u32> {
+        binary_interpolative::decode_sequence::<T, false>(&input)
+    }
+}
+impl NamedStrategy for InterpolativeCodingStrategy<StandardEncoding> {
+    fn name(&self) -> &'static str {
+        "binary interp. (standard)"
+    }
+
+    fn id(&self) -> &'static str {
+        "binary-interpolative-standard"
+    }
+}
+impl NamedStrategy for InterpolativeCodingStrategy<LeftmostMinimalEncoding> {
+    fn name(&self) -> &'static str {
+        "binary interp. (leftmost)"
+    }
+
+    fn id(&self) -> &'static str {
+        "binary-interpolative-leftmost"
+    }
+}
+impl NamedStrategy for InterpolativeCodingStrategy<CenteredMinimalEncoding> {
+    fn name(&self) -> &'static str {
+        "binary interp. (centered)"
+    }
+
+    fn id(&self) -> &'static str {
+        "binary-interpolative-centered"
+    }
+}
+
 pub static STRATEGIES: LazyLock<Vec<Box<dyn NamedStrategy + Send + Sync>>> = LazyLock::new(|| {
     vec![
         Box::new(ArrayOfIntegersStrategy),
@@ -875,6 +910,9 @@ pub static STRATEGIES: LazyLock<Vec<Box<dyn NamedStrategy + Send + Sync>>> = Laz
         Box::new(TripleDensityStrategy { elias_fano: false }),
         //Box::new(TripleDensityStrategy {elias_fano: true}),
         Box::new(EliasFanoStrategy),
+        Box::new(InterpolativeCodingStrategy(StandardEncoding)),
+        Box::new(InterpolativeCodingStrategy(LeftmostMinimalEncoding)),
+        Box::new(InterpolativeCodingStrategy(CenteredMinimalEncoding)),
     ]
 });
 
@@ -886,4 +924,5 @@ pub static DEFAULT_STRATEGY_IDS: &[&str] = &[
     "flip-gamma",
     "zlib-bitset",
     "triple",
+    "binary-interpolative-centered",
 ];
