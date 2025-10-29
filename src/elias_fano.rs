@@ -28,6 +28,7 @@ impl EliasFano {
 
         let mut upper_bits = BitVec::<u8, Lsb0>::new();
         let mut lower_bits = BitVec::<u8, Lsb0>::new();
+        lower_bits.resize(num_lower_bits * items.len(), false);
         let mask = (1 << num_lower_bits) - 1;
 
         for (index, mut item) in items.iter().copied().enumerate() {
@@ -36,8 +37,7 @@ impl EliasFano {
             let item_upper = item >> num_lower_bits;
 
             if num_lower_bits > 0 {
-                let start = lower_bits.len();
-                lower_bits.resize(start + num_lower_bits, false);
+                let start = index * num_lower_bits;
                 lower_bits[start..start + num_lower_bits].store_le(item_lower);
             }
 
