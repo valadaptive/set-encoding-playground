@@ -28,8 +28,8 @@
         });
 
         function renderBarChart(container, chartData) {
-            const margin = {top: 40, right: 30, bottom: 120, left: 60};
-            const width = 800 - margin.left - margin.right;
+            const margin = {top: 40, right: 30, bottom: 120, left: 80};
+            const width = 1200 - margin.left - margin.right;
             const height = 600 - margin.top - margin.bottom;
 
             const svg = container.append("svg")
@@ -132,8 +132,22 @@
         }
 
         function renderLineChart(container, chartData) {
-            const margin = {top: 40, right: 150, bottom: 60, left: 60};
-            const width = 800 - margin.left - margin.right;
+            // Determine if we'll show all labels based on available space
+            const minPixelsPerLabel = 12;
+            const baseWidth = 1200;
+            const marginLeft = 120;
+            const marginRight = 200;
+            const availableWidth = baseWidth - marginLeft - marginRight;
+
+            const showAllLabels = chartData.xLabels &&
+                                  chartData.xLabels.length > 0 &&
+                                  (availableWidth / chartData.xLabels.length) >= minPixelsPerLabel;
+
+            // Adjust bottom margin based on whether we're showing rotated labels
+            const bottomMargin = showAllLabels ? 120 : 40;  // More space for rotated labels
+
+            const margin = {top: 40, right: marginRight, bottom: bottomMargin, left: marginLeft};
+            const width = baseWidth - margin.left - margin.right;
             const height = 600 - margin.top - margin.bottom;
 
             const svg = container.append("svg")
@@ -186,12 +200,27 @@
                     .tickFormat(""))
                 .select(".domain").remove();
 
-            // X axis
-            g.append("g")
+            // X axis - use the showAllLabels calculated earlier
+            const xAxis = d3.axisBottom(x);
+
+            if (showAllLabels) {
+                // Use all entry labels if there's enough space
+                xAxis.tickValues(d3.range(0, chartData.xLabels.length))
+                     .tickFormat(i => chartData.xLabels[i]);
+            }
+
+            const xAxisGroup = g.append("g")
                 .attr("font-size", "12px")
                 .attr("font-family", "sans-serif")
                 .attr("transform", "translate(0," + height + ")")
-                .call(d3.axisBottom(x));
+                .call(xAxis);
+
+            if (showAllLabels) {
+                // Only rotate labels if we're showing all of them
+                xAxisGroup.selectAll("text")
+                    .attr("transform", "rotate(-45)")
+                    .style("text-anchor", "end");
+            }
 
             // Y axis
             g.append("g")

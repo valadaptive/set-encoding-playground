@@ -54,7 +54,7 @@ fn extract_svgs_from_html(
 }
 
 fn render_all_charts_to_svgs(
-    all_corpus_data: &[(String, Vec<Vec<usize>>)],
+    all_corpus_data: &[(String, Vec<Vec<usize>>, Vec<String>)],
     strategies: &[&Box<dyn NamedStrategy + Send + Sync>],
     output_dir: &Path,
 ) -> Result<(), Box<dyn Error>> {
@@ -64,7 +64,7 @@ fn render_all_charts_to_svgs(
     let mut chart_names = Vec::new();
 
     // Generate chart data for each corpus (2 charts per corpus: bar + line)
-    for (corpus_name, results) in all_corpus_data {
+    for (corpus_name, results, entry_names) in all_corpus_data {
         // Bar chart data - use arrays instead of objects for efficiency
         let bar_values: Vec<usize> = results.iter().map(|res| res.iter().sum()).collect();
         let bar_data = format!(
@@ -72,7 +72,7 @@ fn render_all_charts_to_svgs(
             corpus_name,
             strategies
                 .iter()
-                .map(|s| format!(r#""{}""#, s.id()))
+                .map(|s| format!(r#""{}""#, s.name()))
                 .collect::<Vec<_>>()
                 .join(", "),
             bar_values
@@ -91,7 +91,7 @@ fn render_all_charts_to_svgs(
             .map(|(idx, res)| {
                 format!(
                     r#"{{"name": "{}", "values": [{}]}}"#,
-                    strategies[idx].id(),
+                    strategies[idx].name(),
                     res.iter()
                         .map(|v| v.to_string())
                         .collect::<Vec<_>>()
@@ -100,8 +100,13 @@ fn render_all_charts_to_svgs(
             })
             .collect();
         let line_data = format!(
-            r#"{{"type": "line", "title": "{} - Per-Entry Size", "yLabel": "Size (bytes)", "series": [{}]}}"#,
+            r#"{{"type": "line", "title": "{} - Per-Entry Size", "yLabel": "Size (bytes)", "xLabels": [{}], "series": [{}]}}"#,
             corpus_name,
+            entry_names
+                .iter()
+                .map(|name| format!(r#""{}""#, name.replace('"', r#"\""#)))
+                .collect::<Vec<_>>()
+                .join(", "),
             line_series.join(", ")
         );
         charts_data.push(line_data);
@@ -225,6 +230,12 @@ fn main() {
 
         println!("  Loaded {} entries", corpus_entries.len());
 
+        // Extract entry names
+        let entry_names: Vec<String> = corpus_entries
+            .iter()
+            .map(|entry| entry.name.clone())
+            .collect();
+
         // Run all strategies on all entries and collect sizes
         let mut strategy_results: Vec<Vec<usize>> = Vec::new();
         for strategy in &selected_strategies {
@@ -235,7 +246,7 @@ fn main() {
             strategy_results.push(entry_results);
         }
 
-        all_corpus_data.push((corpus_type.clone(), strategy_results));
+        all_corpus_data.push((corpus_type.clone(), strategy_results, entry_names));
     }
 
     // Generate a single HTML file with all charts
