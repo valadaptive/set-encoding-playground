@@ -397,6 +397,17 @@ mod tests {
     }
 
     #[test]
+    fn test_delta_size() {
+        let value_sizes = vec![(1, 1), (2, 4), (3, 4), (4, 5), (7, 5), (8, 8)];
+
+        for &(value, size) in &value_sizes {
+            let mut bits = BitVec::<u8, Msb0>::new();
+            delta_encode(value, &mut bits);
+            assert_eq!(bits.len(), size, "{} = {} bits", value, size);
+        }
+    }
+
+    #[test]
     fn test_levenshtein_debug() {
         let mut bits = BitVec::<u8, Msb0>::new();
 
