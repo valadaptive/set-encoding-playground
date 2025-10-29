@@ -7,7 +7,7 @@ use bitvec::{
 };
 
 use crate::{
-    Ranges, binary_interpolative::{self, BitEncodingStrategy, CenteredMinimalEncoding, LeftmostMinimalEncoding, StandardEncoding}, elias_fano::EliasFano, prefix_code::{DeltaCode, GammaCode, GolombRiceCode, LevenshteinCode, PrefixCode}, read_varint, write_varint
+    Ranges, binary_interp_sequential, binary_interpolative::{self, BitEncodingStrategy, CenteredMinimalEncoding, LeftmostMinimalEncoding, StandardEncoding}, elias_fano::EliasFano, prefix_code::{DeltaCode, GammaCode, GolombRiceCode, LevenshteinCode, PrefixCode}, read_varint, write_varint
 };
 
 pub trait Strategy {
@@ -439,7 +439,7 @@ impl Strategy for TripleDensityStrategy {
                 write_varint(group_start - prev, &mut dest).unwrap();
                 write_varint(bitset.len() as u32, &mut dest).unwrap();
                 dest.write_all(&bitset).unwrap();
-                prev = group_start;
+                prev = group_start + bitset.len() as u32;
             }
         }
 
@@ -488,7 +488,7 @@ impl Strategy for TripleDensityStrategy {
                 for one_idx in bitset.iter_ones() {
                     dest.insert(one_idx as u32 + group_start);
                 }
-                prev = group_start;
+                prev = group_start + bitset_len as u32;
             }
         }
 
@@ -867,7 +867,7 @@ impl NamedStrategy for InterpolativeCodingStrategy<StandardEncoding> {
     }
 
     fn id(&self) -> &'static str {
-        "binary-interpolative-standard"
+        "binary-interp-standard"
     }
 }
 impl NamedStrategy for InterpolativeCodingStrategy<LeftmostMinimalEncoding> {
@@ -876,7 +876,7 @@ impl NamedStrategy for InterpolativeCodingStrategy<LeftmostMinimalEncoding> {
     }
 
     fn id(&self) -> &'static str {
-        "binary-interpolative-leftmost"
+        "binary-interp-leftmost"
     }
 }
 impl NamedStrategy for InterpolativeCodingStrategy<CenteredMinimalEncoding> {
@@ -885,7 +885,45 @@ impl NamedStrategy for InterpolativeCodingStrategy<CenteredMinimalEncoding> {
     }
 
     fn id(&self) -> &'static str {
-        "binary-interpolative-centered"
+        "binary-interp-centered"
+    }
+}
+
+pub struct SeqInterpolativeCodingStrategy<T: BitEncodingStrategy>(T);
+impl<T: BitEncodingStrategy> Strategy for SeqInterpolativeCodingStrategy<T> {
+    fn encode(&self, items: &[u32]) -> Vec<u8> {
+        binary_interp_sequential::sequential_encode::<T>(&items)
+    }
+
+    fn decode(&self, input: &[u8]) -> Vec<u32> {
+        binary_interp_sequential::sequential_decode::<T>(&input)
+    }
+}
+impl NamedStrategy for SeqInterpolativeCodingStrategy<StandardEncoding> {
+    fn name(&self) -> &'static str {
+        "seq. binary interp. (standard)"
+    }
+
+    fn id(&self) -> &'static str {
+        "seq-binary-interp-standard"
+    }
+}
+impl NamedStrategy for SeqInterpolativeCodingStrategy<LeftmostMinimalEncoding> {
+    fn name(&self) -> &'static str {
+        "seq. binary interp. (leftmost)"
+    }
+
+    fn id(&self) -> &'static str {
+        "seq-binary-interp-leftmost"
+    }
+}
+impl NamedStrategy for SeqInterpolativeCodingStrategy<CenteredMinimalEncoding> {
+    fn name(&self) -> &'static str {
+        "seq. binary interp. (centered)"
+    }
+
+    fn id(&self) -> &'static str {
+        "seq-binary-interp-centered"
     }
 }
 
@@ -913,6 +951,9 @@ pub static STRATEGIES: LazyLock<Vec<Box<dyn NamedStrategy + Send + Sync>>> = Laz
         Box::new(InterpolativeCodingStrategy(StandardEncoding)),
         Box::new(InterpolativeCodingStrategy(LeftmostMinimalEncoding)),
         Box::new(InterpolativeCodingStrategy(CenteredMinimalEncoding)),
+        Box::new(SeqInterpolativeCodingStrategy(StandardEncoding)),
+        Box::new(SeqInterpolativeCodingStrategy(LeftmostMinimalEncoding)),
+        Box::new(SeqInterpolativeCodingStrategy(CenteredMinimalEncoding)),
     ]
 });
 
@@ -924,5 +965,5 @@ pub static DEFAULT_STRATEGY_IDS: &[&str] = &[
     "flip-gamma",
     "zlib-bitset",
     "triple",
-    "binary-interpolative-centered",
+    "seq-binary-interp-leftmost",
 ];

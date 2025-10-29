@@ -3,7 +3,7 @@
 
 use bitvec::{field::BitField as _, order::Lsb0, slice::BitSlice, vec::BitVec};
 
-fn write_binary(n: u32, output: &mut BitVec<u8, Lsb0>) {
+pub(super) fn write_binary(n: u32, output: &mut BitVec<u8, Lsb0>) {
     let b = if n == 0 {
         0
     } else { n.ilog2() };
@@ -14,7 +14,7 @@ fn write_binary(n: u32, output: &mut BitVec<u8, Lsb0>) {
     output[start + 5..start + encoded_len].store_le(n);
 }
 
-fn read_binary(input: &mut &BitSlice<u8, Lsb0>) -> u32 {
+pub(super) fn read_binary(input: &mut &BitSlice<u8, Lsb0>) -> u32 {
     let b: usize = input[..5].load_le();
     let n = input[5..b + 6].load_le();
     *input = &input[b + 6..];
@@ -237,11 +237,12 @@ fn decode<Encoding: BitEncodingStrategy, const RUN_AWARE: bool>(s: &mut [u32], n
 
 pub fn encode_sequence<Encoding: BitEncodingStrategy, const RUN_AWARE: bool>(sequence: &[u32]) -> Vec<u8> {
     let mut bits = BitVec::new();
-    let Some(&universe) = sequence.last() else {
+    let n = sequence.len() as u32;
+    let Some((&universe, sequence)) = sequence.split_last() else {
         return Vec::new();
     };
     write_binary(universe, &mut bits);
-    write_binary(sequence.len() as u32, &mut bits);
+    write_binary(n, &mut bits);
 
     encode::<Encoding, RUN_AWARE>(sequence, 0, universe, &mut bits);
 
@@ -256,6 +257,7 @@ pub fn decode_sequence<Encoding: BitEncodingStrategy, const RUN_AWARE: bool>(enc
     let universe = read_binary(&mut bits);
     let n = read_binary(&mut bits);
     let mut out = vec![0; n as usize];
-    decode::<Encoding, RUN_AWARE>(&mut out, n, 0, universe, &mut bits);
+    out[n as usize - 1] = universe;
+    decode::<Encoding, RUN_AWARE>(&mut out, n - 1, 0, universe, &mut bits);
     out
 }
