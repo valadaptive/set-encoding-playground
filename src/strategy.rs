@@ -344,10 +344,10 @@ impl NamedStrategy for CompressedBitSetStrategy {
     }
 }
 
-pub struct TripleDensityStrategy {
+pub struct TriplePartitionedStrategy {
     elias_fano: bool,
 }
-impl Strategy for TripleDensityStrategy {
+impl Strategy for TriplePartitionedStrategy {
     fn encode(&self, items: &[u32]) -> Vec<u8> {
         let ranges = Ranges::new(items.iter().copied()).collect::<Vec<_>>();
         let threshold = if self.elias_fano { 64 } else { 16 };
@@ -495,12 +495,12 @@ impl Strategy for TripleDensityStrategy {
         dest.into_iter().collect()
     }
 }
-impl NamedStrategy for TripleDensityStrategy {
+impl NamedStrategy for TriplePartitionedStrategy {
     fn name(&self) -> &'static str {
         if self.elias_fano {
-            "triple density + E-F"
+            "triple partitioned + E-F"
         } else {
-            "triple density"
+            "triple partitioned"
         }
     }
     fn id(&self) -> &'static str {
@@ -945,8 +945,8 @@ pub static STRATEGIES: LazyLock<Vec<Box<dyn NamedStrategy + Send + Sync>>> = Laz
         Box::new(VarIntRangeStrategy),
         Box::new(BitSetStrategy),
         Box::new(CompressedBitSetStrategy),
-        Box::new(TripleDensityStrategy { elias_fano: false }),
-        //Box::new(TripleDensityStrategy {elias_fano: true}),
+        Box::new(TriplePartitionedStrategy { elias_fano: false }),
+        //Box::new(TriplePartitionedStrategy {elias_fano: true}),
         Box::new(EliasFanoStrategy),
         Box::new(InterpolativeCodingStrategy(StandardEncoding)),
         Box::new(InterpolativeCodingStrategy(LeftmostMinimalEncoding)),
