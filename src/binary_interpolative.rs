@@ -4,9 +4,7 @@
 use bitvec::{field::BitField as _, order::Lsb0, slice::BitSlice, vec::BitVec};
 
 pub(super) fn write_binary(n: u32, output: &mut BitVec<u8, Lsb0>) {
-    let b = if n == 0 {
-        0
-    } else { n.ilog2() };
+    let b = if n == 0 { 0 } else { n.ilog2() };
     let encoded_len = (5 + b + 1) as usize;
     let start = output.len();
     output.resize(start + encoded_len, false);
@@ -172,7 +170,12 @@ impl BitEncodingStrategy for CenteredMinimalEncoding {
     }
 }
 
-fn encode<Encoding: BitEncodingStrategy, const RUN_AWARE: bool>(s: &[u32], lo: u32, hi: u32, output: &mut BitVec<u8, Lsb0>) {
+fn encode<Encoding: BitEncodingStrategy, const RUN_AWARE: bool>(
+    s: &[u32],
+    lo: u32,
+    hi: u32,
+    output: &mut BitVec<u8, Lsb0>,
+) {
     let n = s.len() as u32;
     if n == 0 {
         return;
@@ -184,7 +187,14 @@ fn encode<Encoding: BitEncodingStrategy, const RUN_AWARE: bool>(s: &[u32], lo: u
     let x = s[m as usize];
 
     // The value x must be in the valid range for this recursion
-    assert!(x >= lo && x <= hi, "encode: x={} not in range [lo={}, hi={}], s={:?}", x, lo, hi, s);
+    assert!(
+        x >= lo && x <= hi,
+        "encode: x={} not in range [lo={}, hi={}], s={:?}",
+        x,
+        lo,
+        hi,
+        s
+    );
 
     // Calculate the offset and range
     // Need to be careful with subtraction order to avoid overflow
@@ -197,13 +207,24 @@ fn encode<Encoding: BitEncodingStrategy, const RUN_AWARE: bool>(s: &[u32], lo: u
 
     // Only recurse if there are elements
     if !left.is_empty() {
-        assert!(x > lo, "encode: cannot have left partition when x={} == lo={}", x, lo);
+        assert!(
+            x > lo,
+            "encode: cannot have left partition when x={} == lo={}",
+            x,
+            lo
+        );
         encode::<Encoding, RUN_AWARE>(left, lo, x - 1, output);
     }
     encode::<Encoding, RUN_AWARE>(right, x + 1, hi, output);
 }
 
-fn decode<Encoding: BitEncodingStrategy, const RUN_AWARE: bool>(s: &mut [u32], n: u32, lo: u32, hi: u32, input: &mut &BitSlice<u8, Lsb0>) {
+fn decode<Encoding: BitEncodingStrategy, const RUN_AWARE: bool>(
+    s: &mut [u32],
+    n: u32,
+    lo: u32,
+    hi: u32,
+    input: &mut &BitSlice<u8, Lsb0>,
+) {
     if n == 0 {
         return;
     }
@@ -235,7 +256,9 @@ fn decode<Encoding: BitEncodingStrategy, const RUN_AWARE: bool>(s: &mut [u32], n
     decode::<Encoding, RUN_AWARE>(right, n - m - 1, x + 1, hi, input);
 }
 
-pub fn encode_sequence<Encoding: BitEncodingStrategy, const RUN_AWARE: bool>(sequence: &[u32]) -> Vec<u8> {
+pub fn encode_sequence<Encoding: BitEncodingStrategy, const RUN_AWARE: bool>(
+    sequence: &[u32],
+) -> Vec<u8> {
     let mut bits = BitVec::new();
     let n = sequence.len() as u32;
     let Some((&universe, sequence)) = sequence.split_last() else {
@@ -249,7 +272,9 @@ pub fn encode_sequence<Encoding: BitEncodingStrategy, const RUN_AWARE: bool>(seq
     bits.into_vec()
 }
 
-pub fn decode_sequence<Encoding: BitEncodingStrategy, const RUN_AWARE: bool>(encoded: &[u8]) -> Vec<u32> {
+pub fn decode_sequence<Encoding: BitEncodingStrategy, const RUN_AWARE: bool>(
+    encoded: &[u8],
+) -> Vec<u32> {
     if encoded.is_empty() {
         return Vec::new();
     }

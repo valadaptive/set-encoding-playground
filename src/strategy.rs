@@ -7,7 +7,14 @@ use bitvec::{
 };
 
 use crate::{
-    Ranges, binary_interp_sequential, binary_interpolative::{self, BitEncodingStrategy, CenteredMinimalEncoding, LeftmostMinimalEncoding, StandardEncoding}, elias_fano::EliasFano, prefix_code::{DeltaCode, GammaCode, GolombRiceCode, LevenshteinCode, PrefixCode}, read_varint, write_varint
+    Ranges, binary_interp_sequential,
+    binary_interpolative::{
+        self, BitEncodingStrategy, CenteredMinimalEncoding, LeftmostMinimalEncoding,
+        StandardEncoding,
+    },
+    elias_fano::EliasFano,
+    prefix_code::{DeltaCode, GammaCode, GolombRiceCode, LevenshteinCode, PrefixCode},
+    read_varint, write_varint,
 };
 
 pub trait Strategy {

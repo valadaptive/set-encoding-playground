@@ -10,11 +10,7 @@ fn combine(vl: u32, vr: u32) -> u32 {
 }
 
 fn mapping(vl: u32, vr: u32) -> u32 {
-    if vl <= vr {
-        vr - vl + 1
-    } else {
-        vl - vr
-    }
+    if vl <= vr { vr - vl + 1 } else { vl - vr }
 }
 
 fn range(vp: u32) -> u32 {
