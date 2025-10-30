@@ -74,7 +74,10 @@ pub fn load_corpus(
             files.sort_by_key(|entry| entry.data.len());
             (files, None)
         }
-        "subset-slices" => (parse_subset_slices_files("corpus/subset_slices", None).unwrap(), None),
+        "subset-slices" => (
+            parse_subset_slices_files("corpus/subset_slices", None).unwrap(),
+            None,
+        ),
         "ucd" => (parse_ucd_directory("corpus/ucd").unwrap(), None),
         "language-membership" => {
             let mut files = parse_google_fonts("corpus/google-fonts.json").unwrap();
@@ -86,65 +89,81 @@ pub fn load_corpus(
             (corpus, Some(entropies))
         }
         "synthetic-clustered-weak" => {
-            let (corpus, entropies) = synthetic_corpus_clustered(synthetic_corpus_len, 0.5, num_samples);
+            let (corpus, entropies) =
+                synthetic_corpus_clustered(synthetic_corpus_len, 0.5, num_samples);
             (corpus, Some(entropies))
         }
         "synthetic-clustered-strong" => {
-            let (corpus, entropies) = synthetic_corpus_clustered(synthetic_corpus_len, 0.9, num_samples);
+            let (corpus, entropies) =
+                synthetic_corpus_clustered(synthetic_corpus_len, 0.9, num_samples);
             (corpus, Some(entropies))
         }
         "synthetic-clustered-extreme" => {
-            let (corpus, entropies) = synthetic_corpus_clustered(synthetic_corpus_len, 0.99, num_samples);
+            let (corpus, entropies) =
+                synthetic_corpus_clustered(synthetic_corpus_len, 0.99, num_samples);
             (corpus, Some(entropies))
         }
         "synthetic-varying-autocorr-10" => {
-            let (corpus, entropies) = synthetic_corpus_varying_autocorr(synthetic_corpus_len, 0.10, num_samples);
+            let (corpus, entropies) =
+                synthetic_corpus_varying_autocorr(synthetic_corpus_len, 0.10, num_samples);
             (corpus, Some(entropies))
         }
         "synthetic-varying-autocorr-50" => {
-            let (corpus, entropies) = synthetic_corpus_varying_autocorr(synthetic_corpus_len, 0.50, num_samples);
+            let (corpus, entropies) =
+                synthetic_corpus_varying_autocorr(synthetic_corpus_len, 0.50, num_samples);
             (corpus, Some(entropies))
         }
         "synthetic-varying-autocorr-90" => {
-            let (corpus, entropies) = synthetic_corpus_varying_autocorr(synthetic_corpus_len, 0.90, num_samples);
+            let (corpus, entropies) =
+                synthetic_corpus_varying_autocorr(synthetic_corpus_len, 0.90, num_samples);
             (corpus, Some(entropies))
         }
         "synthetic-varying-cluster-10" => {
-            let (corpus, entropies) = synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.10, num_samples, 7.0);
+            let (corpus, entropies) =
+                synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.10, num_samples, 7.0);
             (corpus, Some(entropies))
         }
         "synthetic-varying-cluster-50" => {
-            let (corpus, entropies) = synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.50, num_samples, 7.0);
+            let (corpus, entropies) =
+                synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.50, num_samples, 7.0);
             (corpus, Some(entropies))
         }
         "synthetic-varying-cluster-90" => {
-            let (corpus, entropies) = synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.90, num_samples, 7.0);
+            let (corpus, entropies) =
+                synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.90, num_samples, 7.0);
             (corpus, Some(entropies))
         }
-        "synthetic-grid" => {
-            (synthetic_corpus_density_autocorr_grid(synthetic_corpus_len, num_samples, num_samples), None)
-        }
-        "synthetic-grid-cluster" => (synthetic_corpus_density_cluster_grid(
-            synthetic_corpus_len,
-            num_samples,
-            num_samples,
-            7.0,
-        ), None),
-        "synthetic-mixed" => {
-            (synthetic_corpus_mixed(synthetic_corpus_len, 10, (50, 500), num_samples), None)
-        }
-        "atebits-bwt-mtf" => {
-            (vec![CorpusEntry {
+        "synthetic-grid" => (
+            synthetic_corpus_density_autocorr_grid(synthetic_corpus_len, num_samples, num_samples),
+            None,
+        ),
+        "synthetic-grid-cluster" => (
+            synthetic_corpus_density_cluster_grid(
+                synthetic_corpus_len,
+                num_samples,
+                num_samples,
+                7.0,
+            ),
+            None,
+        ),
+        "synthetic-mixed" => (
+            synthetic_corpus_mixed(synthetic_corpus_len, 10, (50, 500), num_samples),
+            None,
+        ),
+        "atebits-bwt-mtf" => (
+            vec![CorpusEntry {
                 name: "atebits-filtered".to_string(),
                 data: parse_as_bwt_mtf("corpus/atebits-filtered.txt"),
-            }], None)
-        }
-        "dracula-bwt-mtf" => {
-            (vec![CorpusEntry {
+            }],
+            None,
+        ),
+        "dracula-bwt-mtf" => (
+            vec![CorpusEntry {
                 name: "dracula".to_string(),
                 data: parse_as_bwt_mtf("corpus/dracula.txt"),
-            }], None)
-        }
+            }],
+            None,
+        ),
         _ => panic!("Unknown corpus type: {}", corpus_type),
     }
 }

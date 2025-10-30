@@ -128,7 +128,8 @@ fn render_all_charts_to_svgs(
             let entropy_res = &results[num_strategies];
             line_series.push(format!(
                 r#"{{"name": "lower bound", "id": "entropy", "values": [{}]}}"#,
-                entropy_res.iter()
+                entropy_res
+                    .iter()
                     .map(|v| v.to_string())
                     .collect::<Vec<_>>()
                     .join(", ")
@@ -152,8 +153,7 @@ fn render_all_charts_to_svgs(
     let charts_json = format!("[{}]", charts_data.join(",\n    "));
 
     // Generate the full HTML
-    let html = CHART_TEMPLATE
-        .replace("DATA_PLACEHOLDER", &charts_json);
+    let html = CHART_TEMPLATE.replace("DATA_PLACEHOLDER", &charts_json);
 
     // Write temporary HTML file
     let temp_html = output_dir.join("all_charts.html");
@@ -205,7 +205,10 @@ fn main() {
                 .value_parser(
                     STRATEGIES
                         .iter()
-                        .map(|s| clap::builder::PossibleValue::new(s.id()).help(s.name()))
+                        .map(|s| {
+                            clap::builder::PossibleValue::new(s.id().into_owned())
+                                .help(s.name().into_owned())
+                        })
                         .collect::<Vec<_>>(),
                 ),
         )
@@ -239,7 +242,7 @@ fn main() {
         if let Some(ids) = strategy_ids {
             STRATEGIES
                 .iter()
-                .filter(|s| ids.contains(&s.id()))
+                .filter(|s| ids.contains(&s.id().as_ref()))
                 .collect()
         } else {
             STRATEGIES.iter().collect()
@@ -260,42 +263,48 @@ fn main() {
     //
     // Doing the BWT+MTF transforms can be quite heavy, as can generating huge synthetic corpora, so we do it in
     // parallel with Rayon.
-    let corpora: Vec<_> = corpus_types.par_iter().map(|corpus_type| {
-        println!("Processing corpus: {}", corpus_type);
+    let corpora: Vec<_> = corpus_types
+        .par_iter()
+        .map(|corpus_type| {
+            println!("Processing corpus: {}", corpus_type);
 
-        let (corpus_entries, entropies): (Vec<CorpusEntry>, Option<Vec<usize>>) =
-            load_corpus(corpus_type, synthetic_corpus_len, num_samples);
+            let (corpus_entries, entropies): (Vec<CorpusEntry>, Option<Vec<usize>>) =
+                load_corpus(corpus_type, synthetic_corpus_len, num_samples);
 
-        println!("  Loaded {} entries", corpus_entries.len());
+            println!("  Loaded {} entries", corpus_entries.len());
 
-        // Extract entry names
-        let entry_names: Vec<String> = corpus_entries
-            .iter()
-            .map(|entry| entry.name.clone())
-            .collect();
-
-        // Run all strategies on all entries and collect sizes
-        let mut strategy_results: Vec<Vec<usize>> = Vec::new();
-        for strategy in &selected_strategies {
-            let entry_results = corpus_entries
+            // Extract entry names
+            let entry_names: Vec<String> = corpus_entries
                 .iter()
-                .map(|entry| strategy.encode(&entry.data).len())
-                .collect::<Vec<_>>();
-            strategy_results.push(entry_results);
-        }
+                .map(|entry| entry.name.clone())
+                .collect();
 
-        // Add theoretical entropy as a pseudo-strategy if available
-        let has_entropy_data = if let Some(entropy_values) = entropies {
-            strategy_results.push(entropy_values);
-            true
-        } else {
-            false
-        };
+            // Run all strategies on all entries and collect sizes
+            let mut strategy_results: Vec<Vec<usize>> = Vec::new();
+            for strategy in &selected_strategies {
+                let entry_results = corpus_entries
+                    .iter()
+                    .map(|entry| strategy.encode(&entry.data).len())
+                    .collect::<Vec<_>>();
+                strategy_results.push(entry_results);
+            }
 
-        (
-            (*corpus_type).clone(), strategy_results, entry_names, has_entropy_data
-        )
-    }).collect();
+            // Add theoretical entropy as a pseudo-strategy if available
+            let has_entropy_data = if let Some(entropy_values) = entropies {
+                strategy_results.push(entropy_values);
+                true
+            } else {
+                false
+            };
+
+            (
+                (*corpus_type).clone(),
+                strategy_results,
+                entry_names,
+                has_entropy_data,
+            )
+        })
+        .collect();
 
     // Generate a single HTML file with all charts
     println!("\nRendering all charts in one HTML file...");

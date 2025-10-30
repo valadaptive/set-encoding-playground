@@ -104,7 +104,10 @@ pub fn parse_as_bwt_mtf<P: AsRef<Path>>(input_path: P) -> Vec<u32> {
     if use_chunks {
         const CHUNK_SIZE: usize = 8192;
         let mut temp = [0u8; CHUNK_SIZE];
-        for (src, dst) in in_data.chunks(CHUNK_SIZE).zip(out_data.chunks_mut(CHUNK_SIZE)) {
+        for (src, dst) in in_data
+            .chunks(CHUNK_SIZE)
+            .zip(out_data.chunks_mut(CHUNK_SIZE))
+        {
             burrows_wheeler(src, &mut temp[..src.len()]);
             move_to_front_transform(&temp, dst, &mut alphabet);
         }

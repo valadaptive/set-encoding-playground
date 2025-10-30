@@ -171,12 +171,8 @@ pub fn synthetic_corpus_clustered(
 
     for density_idx in 0..=num_samples {
         let density = density_idx as f64 / num_samples as f64;
-        let data = generate_autocorrelated(
-            len,
-            density,
-            autocorrelation,
-            (density_idx as u64) * 1000,
-        );
+        let data =
+            generate_autocorrelated(len, density, autocorrelation, (density_idx as u64) * 1000);
 
         // Calculate theoretical entropy in bits, convert to bytes (rounded up)
         let entropy_bits = entropy_autocorrelated(len, density, autocorrelation);
@@ -216,8 +212,7 @@ pub fn synthetic_corpus_varying_autocorr(
     for corr_idx in 0..=num_samples {
         // Scale autocorrelation from 0.0 to 0.99 (avoid 1.0 which is degenerate)
         let autocorrelation = (corr_idx as f64 / num_samples as f64) * 0.99;
-        let data =
-            generate_autocorrelated(len, density, autocorrelation, (corr_idx as u64) * 1000);
+        let data = generate_autocorrelated(len, density, autocorrelation, (corr_idx as u64) * 1000);
 
         // Calculate theoretical entropy in bits, convert to bytes (rounded up)
         let entropy_bits = entropy_autocorrelated(len, density, autocorrelation);
@@ -299,10 +294,7 @@ pub fn synthetic_corpus_density_autocorr_grid(
             let seed = (density_idx as u64) * 10000 + (autocorr_idx as u64);
             let data = generate_autocorrelated(len, density, autocorrelation, seed);
             corpus.push(CorpusEntry {
-                name: format!(
-                    "density={:.2}, autocorr={:.3}",
-                    density, autocorrelation
-                ),
+                name: format!("density={:.2}, autocorr={:.3}", density, autocorrelation),
                 data,
             });
         }
