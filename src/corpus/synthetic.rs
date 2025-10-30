@@ -2,6 +2,109 @@ use super::CorpusEntry;
 use bitvec::{order::Lsb0, vec::BitVec};
 use rand::prelude::*;
 
+/// Calculate Shannon entropy for a Bernoulli(p) random variable.
+/// H(p) = -p*log2(p) - (1-p)*log2(1-p)
+/// Returns entropy in bits per symbol.
+fn shannon_entropy_bernoulli(p: f64) -> f64 {
+    if p <= 0.0 || p >= 1.0 {
+        return 0.0;
+    }
+    -p * p.log2() - (1.0 - p) * (1.0 - p).log2()
+}
+
+/// Calculate Shannon entropy for uniform random distribution.
+/// For i.i.d. Bernoulli(density) bits, entropy is simply H(density) bits per position.
+fn entropy_uniform_random(len: usize, density: f64) -> f64 {
+    len as f64 * shannon_entropy_bernoulli(density)
+}
+
+/// Calculate Shannon entropy for locally correlated distribution.
+///
+/// This is a first-order Markov chain where:
+/// - With probability local_correlation: copy previous bit
+/// - With probability (1 - local_correlation): sample from Bernoulli(density)
+///
+/// The stationary distribution is Bernoulli(density), and the entropy rate is:
+/// H = -Σᵢ πᵢ Σⱼ P(j|i) log₂(P(j|i))
+///
+/// For this specific Markov chain:
+/// - P(1|1) = local_correlation + (1 - local_correlation) × density
+/// - P(0|1) = (1 - local_correlation) × (1 - density)
+/// - P(1|0) = (1 - local_correlation) × density
+/// - P(0|0) = local_correlation + (1 - local_correlation) × (1 - density)
+fn entropy_locally_correlated(len: usize, density: f64, local_correlation: f64) -> f64 {
+    if len == 0 {
+        return 0.0;
+    }
+
+    // Transition probabilities for the Markov chain
+    // P(1|1): probability of staying/transitioning to 1 given previous bit was 1
+    let p_1_given_1 = local_correlation + (1.0 - local_correlation) * density;
+    // P(1|0): probability of transitioning to 1 given previous bit was 0
+    let p_1_given_0 = (1.0 - local_correlation) * density;
+
+    // Conditional entropies H(X_t | X_{t-1} = i)
+    // shannon_entropy_bernoulli(p) computes -p*log2(p) - (1-p)*log2(1-p)
+    let h_given_1 = shannon_entropy_bernoulli(p_1_given_1);
+    let h_given_0 = shannon_entropy_bernoulli(p_1_given_0);
+
+    // Stationary distribution (π₀ = 1-density, π₁ = density)
+    let entropy_rate = (1.0 - density) * h_given_0 + density * h_given_1;
+
+    // First bit has full entropy H(density), remaining bits use entropy rate
+    let first_bit_entropy = shannon_entropy_bernoulli(density);
+    first_bit_entropy + (len - 1) as f64 * entropy_rate
+}
+
+/// Calculate Shannon entropy for geometric renewal process.
+///
+/// For a geometric renewal process where runs have geometric distribution:
+/// - Each position transitions to a new run with probability p = 1/mean_run_length
+/// - When starting a new run, the state is chosen with probability density
+///
+/// This is essentially a Markov chain where:
+/// - P(same state | current state) = 1 - p
+/// - P(different state | current state) = p × (for 1->0 or 0->1 based on density)
+///
+/// More precisely:
+/// - P(1|1) = (1-p) + p × density = 1 - p(1-density)
+/// - P(0|1) = p × (1-density)
+/// - P(1|0) = p × density
+/// - P(0|0) = (1-p) + p × (1-density) = 1 - p×density
+///
+/// The stationary distribution should be π₁ = density, π₀ = 1-density.
+/// The entropy rate is: H = -Σᵢ πᵢ Σⱼ P(j|i) log₂(P(j|i))
+fn entropy_clustered_geometric(len: usize, density: f64, cluster_strength: f64) -> f64 {
+    if len == 0 {
+        return 0.0;
+    }
+
+    if cluster_strength <= 0.0 {
+        // No clustering: uniform random
+        return entropy_uniform_random(len, density);
+    }
+
+    let mean_run_length = cluster_strength.exp2();
+    let p = 1.0 / mean_run_length; // Probability of starting a new run
+
+    // Transition probabilities
+    // P(1|1): probability of staying/transitioning to 1 given previous bit was 1
+    let p_1_given_1 = 1.0 - p * (1.0 - density);
+    // P(1|0): probability of transitioning to 1 given previous bit was 0
+    let p_1_given_0 = p * density;
+
+    // Conditional entropies H(X_t | X_{t-1} = i)
+    let h_given_1 = shannon_entropy_bernoulli(p_1_given_1);
+    let h_given_0 = shannon_entropy_bernoulli(p_1_given_0);
+
+    // Stationary distribution (π₀ = 1-density, π₁ = density)
+    let entropy_rate = (1.0 - density) * h_given_0 + density * h_given_1;
+
+    // First bit has full entropy H(density), remaining bits use entropy rate
+    let first_bit_entropy = shannon_entropy_bernoulli(density);
+    first_bit_entropy + (len - 1) as f64 * entropy_rate
+}
+
 /// Generate a single synthetic dataset with uniform random distribution.
 ///
 /// # Parameters
@@ -24,17 +127,29 @@ pub fn generate_uniform_random(len: usize, density: f64, seed: u64) -> Vec<u32> 
 /// # Parameters
 /// * `len` - The size of the universe (max value + 1)
 /// * `num_samples` - Number of samples to generate with varying densities (0% to 100%)
-pub fn synthetic_corpus(len: usize, num_samples: u32) -> Vec<CorpusEntry> {
+///
+/// # Returns
+/// A tuple of (corpus entries, theoretical entropy in bytes for each entry)
+pub fn synthetic_corpus(len: usize, num_samples: u32) -> (Vec<CorpusEntry>, Vec<usize>) {
     let mut corpus = Vec::with_capacity((num_samples + 1) as usize);
+    let mut entropies = Vec::with_capacity((num_samples + 1) as usize);
+
     for i in 0..=num_samples {
         let density = i as f64 / num_samples as f64;
         let data = generate_uniform_random(len, density, i as u64);
+
+        // Calculate theoretical entropy in bits, convert to bytes (rounded up)
+        let entropy_bits = entropy_uniform_random(len, density);
+        let entropy_bytes = (entropy_bits / 8.0).ceil() as usize;
+
         corpus.push(CorpusEntry {
             name: format!("{:.0}% density (uniform)", density * 100.0),
             data,
         });
+        entropies.push(entropy_bytes);
     }
-    corpus
+
+    (corpus, entropies)
 }
 
 /// Generate synthetic corpus with clustered data using local correlation.
@@ -43,12 +158,16 @@ pub fn synthetic_corpus(len: usize, num_samples: u32) -> Vec<CorpusEntry> {
 /// * `len` - The size of the universe (max value + 1)
 /// * `local_correlation` - Controls clustering (0.0 = uniform random, higher = more clustered)
 /// * `num_samples` - Number of samples to generate with varying densities (0% to 100%)
+///
+/// # Returns
+/// A tuple of (corpus entries, theoretical entropy in bytes for each entry)
 pub fn synthetic_corpus_clustered(
     len: usize,
     local_correlation: f64,
     num_samples: u32,
-) -> Vec<CorpusEntry> {
+) -> (Vec<CorpusEntry>, Vec<usize>) {
     let mut corpus = Vec::new();
+    let mut entropies = Vec::new();
 
     for density_idx in 0..=num_samples {
         let density = density_idx as f64 / num_samples as f64;
@@ -58,6 +177,11 @@ pub fn synthetic_corpus_clustered(
             local_correlation,
             (density_idx as u64) * 1000,
         );
+
+        // Calculate theoretical entropy in bits, convert to bytes (rounded up)
+        let entropy_bits = entropy_locally_correlated(len, density, local_correlation);
+        let entropy_bytes = (entropy_bits / 8.0).ceil() as usize;
+
         corpus.push(CorpusEntry {
             name: format!(
                 "{:.0}% density, local_corr={:.2}",
@@ -66,9 +190,10 @@ pub fn synthetic_corpus_clustered(
             ),
             data,
         });
+        entropies.push(entropy_bytes);
     }
 
-    corpus
+    (corpus, entropies)
 }
 
 /// Generate synthetic corpus with varying local correlation at a fixed density.
@@ -77,18 +202,27 @@ pub fn synthetic_corpus_clustered(
 /// * `len` - The size of the universe (max value + 1)
 /// * `density` - Fixed target density (0.0 to 1.0)
 /// * `num_samples` - Number of samples to generate with varying local correlation (0.0 to 0.99)
+///
+/// # Returns
+/// A tuple of (corpus entries, theoretical entropy in bytes for each entry)
 pub fn synthetic_corpus_varying_autocorr(
     len: usize,
     density: f64,
     num_samples: u32,
-) -> Vec<CorpusEntry> {
+) -> (Vec<CorpusEntry>, Vec<usize>) {
     let mut corpus = Vec::new();
+    let mut entropies = Vec::new();
 
     for corr_idx in 0..=num_samples {
         // Scale local_correlation from 0.0 to 0.99 (avoid 1.0 which is degenerate)
         let local_correlation = (corr_idx as f64 / num_samples as f64) * 0.99;
         let data =
             generate_locally_correlated(len, density, local_correlation, (corr_idx as u64) * 1000);
+
+        // Calculate theoretical entropy in bits, convert to bytes (rounded up)
+        let entropy_bits = entropy_locally_correlated(len, density, local_correlation);
+        let entropy_bytes = (entropy_bits / 8.0).ceil() as usize;
+
         let avg_run = 1.0 / (1.0 - local_correlation).max(0.01);
         corpus.push(CorpusEntry {
             name: format!(
@@ -99,9 +233,10 @@ pub fn synthetic_corpus_varying_autocorr(
             ),
             data,
         });
+        entropies.push(entropy_bytes);
     }
 
-    corpus
+    (corpus, entropies)
 }
 
 /// Generate synthetic corpus with a 2D grid of density × cluster_strength combinations.
@@ -305,15 +440,15 @@ pub fn generate_clustered_geometric(
 /// * `max_cluster_strength` - Maximum cluster strength value
 ///
 /// # Returns
-/// A corpus with samples ranging from cluster_strength=0 (uniform random)
-/// to cluster_strength=max_cluster_strength (highly clustered).
+/// A tuple of (corpus entries, theoretical entropy in bytes for each entry)
 pub fn synthetic_corpus_clustered_geometric(
     len: usize,
     density: f64,
     num_samples: u32,
     max_cluster_strength: f64,
-) -> Vec<CorpusEntry> {
+) -> (Vec<CorpusEntry>, Vec<usize>) {
     let mut corpus = Vec::new();
+    let mut entropies = Vec::new();
 
     for sample_idx in 0..=num_samples {
         let cluster_strength = if num_samples > 0 {
@@ -329,6 +464,10 @@ pub fn synthetic_corpus_clustered_geometric(
             (sample_idx as u64) * 5000,
         );
 
+        // Calculate theoretical entropy in bits, convert to bytes (rounded up)
+        let entropy_bits = entropy_clustered_geometric(len, density, cluster_strength);
+        let entropy_bytes = (entropy_bits / 8.0).ceil() as usize;
+
         let avg_run_length = cluster_strength.exp2(); // 2^cluster_strength
         corpus.push(CorpusEntry {
             name: format!(
@@ -339,9 +478,10 @@ pub fn synthetic_corpus_clustered_geometric(
             ),
             data,
         });
+        entropies.push(entropy_bytes);
     }
 
-    corpus
+    (corpus, entropies)
 }
 
 /// Generate a single synthetic dataset using an explicit cluster model with mixed regions.

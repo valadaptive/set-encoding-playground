@@ -57,22 +57,44 @@ fn render_all_charts_to_svgs(
     all_corpus_data: &[(String, Vec<Vec<usize>>, Vec<String>)],
     strategies: &[&Box<dyn NamedStrategy + Send + Sync>],
     output_dir: &Path,
+    has_entropy: &[bool],
 ) -> Result<(), Box<dyn Error>> {
     fs::create_dir_all(output_dir)?;
 
     let mut charts_data = Vec::new();
     let mut chart_names = Vec::new();
 
+    // Get strategy IDs for color mapping
+    let strategy_ids: Vec<String> = strategies.iter().map(|s| s.id().to_string()).collect();
+
     // Generate chart data for each corpus (2 charts per corpus: bar + line)
-    for (corpus_name, results, entry_names) in all_corpus_data {
+    for (i, (corpus_name, results, entry_names)) in all_corpus_data.iter().enumerate() {
+        // Determine if this corpus has entropy data
+        let num_strategies = strategies.len();
+        let has_entropy_data = has_entropy[i];
+
         // Bar chart data - use arrays instead of objects for efficiency
         let bar_values: Vec<usize> = results.iter().map(|res| res.iter().sum()).collect();
+
+        // Build strategy names and IDs including entropy if present
+        let mut bar_names: Vec<String> = strategies.iter().map(|s| s.name().to_string()).collect();
+        let mut bar_ids: Vec<String> = strategy_ids.clone();
+        if has_entropy_data {
+            bar_names.push("lower bound".to_string());
+            bar_ids.push("entropy".to_string());
+        }
+
         let bar_data = format!(
-            r#"{{"type": "bar", "title": "{} - Total Size", "yLabel": "Total Size (bytes)", "labels": [{}], "values": [{}]}}"#,
+            r#"{{"type": "bar", "title": "{} - Total Size", "yLabel": "Total Size (bytes)", "labels": [{}], "strategyIds": [{}], "values": [{}]}}"#,
             corpus_name,
-            strategies
+            bar_names
                 .iter()
-                .map(|s| format!(r#""{}""#, s.name()))
+                .map(|s| format!(r#""{}""#, s))
+                .collect::<Vec<_>>()
+                .join(", "),
+            bar_ids
+                .iter()
+                .map(|id| format!(r#""{}""#, id))
                 .collect::<Vec<_>>()
                 .join(", "),
             bar_values
@@ -85,13 +107,15 @@ fn render_all_charts_to_svgs(
         chart_names.push(format!("{}_bar", corpus_name));
 
         // Line chart data - use arrays for per-entry sizes
-        let line_series: Vec<String> = results
+        let mut line_series: Vec<String> = results
             .iter()
+            .take(num_strategies)
             .enumerate()
             .map(|(idx, res)| {
                 format!(
-                    r#"{{"name": "{}", "values": [{}]}}"#,
+                    r#"{{"name": "{}", "id": "{}", "values": [{}]}}"#,
                     strategies[idx].name(),
+                    strategy_ids[idx],
                     res.iter()
                         .map(|v| v.to_string())
                         .collect::<Vec<_>>()
@@ -99,6 +123,19 @@ fn render_all_charts_to_svgs(
                 )
             })
             .collect();
+
+        // Add entropy series if present
+        if has_entropy_data {
+            let entropy_res = &results[num_strategies];
+            line_series.push(format!(
+                r#"{{"name": "lower bound", "id": "entropy", "values": [{}]}}"#,
+                entropy_res.iter()
+                    .map(|v| v.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+
         let line_data = format!(
             r#"{{"type": "line", "title": "{} - Per-Entry Size", "yLabel": "Size (bytes)", "xLabels": [{}], "series": [{}]}}"#,
             corpus_name,
@@ -116,7 +153,8 @@ fn render_all_charts_to_svgs(
     let charts_json = format!("[{}]", charts_data.join(",\n    "));
 
     // Generate the full HTML
-    let html = CHART_TEMPLATE.replace("DATA_PLACEHOLDER", &charts_json);
+    let html = CHART_TEMPLATE
+        .replace("DATA_PLACEHOLDER", &charts_json);
 
     // Write temporary HTML file
     let temp_html = output_dir.join("all_charts.html");
@@ -221,11 +259,12 @@ fn main() {
 
     // Collect all corpus data first
     let mut all_corpus_data = Vec::new();
+    let mut has_entropy = Vec::new();
 
     for corpus_type in corpus_types {
         println!("Processing corpus: {}", corpus_type);
 
-        let corpus_entries: Vec<CorpusEntry> =
+        let (corpus_entries, entropies): (Vec<CorpusEntry>, Option<Vec<usize>>) =
             load_corpus(corpus_type, synthetic_corpus_len, num_samples);
 
         println!("  Loaded {} entries", corpus_entries.len());
@@ -246,12 +285,21 @@ fn main() {
             strategy_results.push(entry_results);
         }
 
+        // Add theoretical entropy as a pseudo-strategy if available
+        let has_entropy_data = if let Some(entropy_values) = entropies {
+            strategy_results.push(entropy_values);
+            true
+        } else {
+            false
+        };
+        has_entropy.push(has_entropy_data);
+
         all_corpus_data.push((corpus_type.clone(), strategy_results, entry_names));
     }
 
     // Generate a single HTML file with all charts
     println!("\nRendering all charts in one HTML file...");
-    render_all_charts_to_svgs(&all_corpus_data, &selected_strategies, &output_dir).unwrap();
+    render_all_charts_to_svgs(&all_corpus_data, &selected_strategies, &output_dir, &has_entropy).unwrap();
 
     println!("Done!");
 }

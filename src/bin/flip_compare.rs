@@ -106,7 +106,8 @@ fn main() {
     dbg!(&flip_runs_broken);
 
     if nums.is_empty() {
-        for corpus_entry in synthetic_corpus(20, 500) {
+        let (corpus, _entropies) = synthetic_corpus(20, 500);
+        for corpus_entry in corpus {
             compare(&corpus_entry.data);
         }
     }

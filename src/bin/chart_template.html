@@ -13,6 +13,52 @@
         // This will be replaced with actual data
         const chartsData = DATA_PLACEHOLDER;
 
+        // Color palette for specific strategy IDs
+        const colorPalette = {
+            "gamma-gaps": "#1f77b4",
+            "gamma-runs": "#ff7f0e",
+            "flip-gamma": "#2ca02c",
+            "zlib-bitset": "#d62728",
+            "triple": "#9467bd",
+            "seq-binary-interp-leftmost": "#8c564b",
+            "varint-ranges": "#e377c2",
+            "entropy": "#7f7f7f",
+            //"delta-runs": "#bcbd22",
+            //"plain-array": "#17becf",
+        }
+
+        const allStrategyIds = new Set();
+        for (const chart of chartsData) {
+            if (chart.type === 'bar') {
+                for (const id of chart.strategyIds) {
+                    allStrategyIds.add(id);
+                }
+            } else {
+                for (const series of chart.series) {
+                    allStrategyIds.add(series.id);
+                }
+            }
+        }
+
+        let canUsePredefinedPalette = true;
+        for (const id of allStrategyIds) {
+            if (!Object.prototype.hasOwnProperty.call(colorPalette, id)) {
+                canUsePredefinedPalette = false;
+                break;
+            }
+        }
+
+        // D3 fallback colors
+        const d3Colors = d3.schemeCategory10;
+
+        // Function to get color for a strategy by ID or index
+        function getColor(strategyId, index) {
+            if (canUsePredefinedPalette) {
+                return colorPalette[strategyId];
+            }
+            return d3Colors[index % d3Colors.length];
+        }
+
         // Render each chart
         chartsData.forEach((chartData, chartIndex) => {
             const container = d3.select("body")
@@ -72,9 +118,6 @@
                 .nice()
                 .range([height, 0]);
 
-            // Color scale
-            const color = d3.scaleOrdinal(d3.schemeCategory10);
-
             // Y grid lines
             g.append("g")
                 .attr("opacity", 0.1)
@@ -123,7 +166,7 @@
                 .attr("y", d => y(d))
                 .attr("width", x.bandwidth())
                 .attr("height", d => height - y(d))
-                .attr("fill", (d, i) => color(i));
+                .attr("fill", (d, i) => getColor(chartData.strategyIds[i], i));
 
             // Value labels on bars
             g.selectAll(".label")
@@ -199,9 +242,6 @@
                 .nice()
                 .range([height, 0]);
 
-            // Color scale
-            const color = d3.scaleOrdinal(d3.schemeCategory10);
-
             // Y grid lines
             g.append("g")
                 .attr("opacity", 0.1)
@@ -260,7 +300,7 @@
                 g.append("path")
                     .datum(series.values)
                     .attr("fill", "none")
-                    .attr("stroke", color(i))
+                    .attr("stroke", getColor(series.id, i))
                     .attr("stroke-width", 2)
                     .attr("d", line);
             });
@@ -277,7 +317,7 @@
                 legendRow.append("rect")
                     .attr("width", 15)
                     .attr("height", 15)
-                    .attr("fill", color(i));
+                    .attr("fill", getColor(series.id, i));
 
                 // Legend text
                 legendRow.append("text")

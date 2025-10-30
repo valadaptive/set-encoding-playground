@@ -58,75 +58,92 @@ pub fn corpus_possible_values() -> Vec<PossibleValue> {
 }
 
 /// Load corpus entries for a given corpus type
+///
+/// # Returns
+/// A tuple of (corpus entries, optional theoretical entropy in bytes for each entry).
+/// The entropy values are only available for synthetic corpora where we know the
+/// underlying probability distribution.
 pub fn load_corpus(
     corpus_type: &str,
     synthetic_corpus_len: usize,
     num_samples: u32,
-) -> Vec<CorpusEntry> {
+) -> (Vec<CorpusEntry>, Option<Vec<usize>>) {
     match corpus_type {
         "nam-files" => {
             let mut files = parse_nam_files("corpus/nam_files", None).unwrap();
             files.sort_by_key(|entry| entry.data.len());
-            files
+            (files, None)
         }
-        "subset-slices" => parse_subset_slices_files("corpus/subset_slices", None).unwrap(),
-        "ucd" => parse_ucd_directory("corpus/ucd").unwrap(),
+        "subset-slices" => (parse_subset_slices_files("corpus/subset_slices", None).unwrap(), None),
+        "ucd" => (parse_ucd_directory("corpus/ucd").unwrap(), None),
         "language-membership" => {
             let mut files = parse_google_fonts("corpus/google-fonts.json").unwrap();
             files.sort_by_key(|entry| entry.data.len());
-            files
+            (files, None)
         }
-        "synthetic" => synthetic_corpus(synthetic_corpus_len, num_samples),
+        "synthetic" => {
+            let (corpus, entropies) = synthetic_corpus(synthetic_corpus_len, num_samples);
+            (corpus, Some(entropies))
+        }
         "synthetic-clustered-weak" => {
-            synthetic_corpus_clustered(synthetic_corpus_len, 0.5, num_samples)
+            let (corpus, entropies) = synthetic_corpus_clustered(synthetic_corpus_len, 0.5, num_samples);
+            (corpus, Some(entropies))
         }
         "synthetic-clustered-strong" => {
-            synthetic_corpus_clustered(synthetic_corpus_len, 0.9, num_samples)
+            let (corpus, entropies) = synthetic_corpus_clustered(synthetic_corpus_len, 0.9, num_samples);
+            (corpus, Some(entropies))
         }
         "synthetic-clustered-extreme" => {
-            synthetic_corpus_clustered(synthetic_corpus_len, 0.99, num_samples)
+            let (corpus, entropies) = synthetic_corpus_clustered(synthetic_corpus_len, 0.99, num_samples);
+            (corpus, Some(entropies))
         }
         "synthetic-varying-autocorr-10" => {
-            synthetic_corpus_varying_autocorr(synthetic_corpus_len, 0.10, num_samples)
+            let (corpus, entropies) = synthetic_corpus_varying_autocorr(synthetic_corpus_len, 0.10, num_samples);
+            (corpus, Some(entropies))
         }
         "synthetic-varying-autocorr-50" => {
-            synthetic_corpus_varying_autocorr(synthetic_corpus_len, 0.50, num_samples)
+            let (corpus, entropies) = synthetic_corpus_varying_autocorr(synthetic_corpus_len, 0.50, num_samples);
+            (corpus, Some(entropies))
         }
         "synthetic-varying-autocorr-90" => {
-            synthetic_corpus_varying_autocorr(synthetic_corpus_len, 0.90, num_samples)
+            let (corpus, entropies) = synthetic_corpus_varying_autocorr(synthetic_corpus_len, 0.90, num_samples);
+            (corpus, Some(entropies))
         }
         "synthetic-varying-cluster-10" => {
-            synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.10, num_samples, 7.0)
+            let (corpus, entropies) = synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.10, num_samples, 7.0);
+            (corpus, Some(entropies))
         }
         "synthetic-varying-cluster-50" => {
-            synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.50, num_samples, 7.0)
+            let (corpus, entropies) = synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.50, num_samples, 7.0);
+            (corpus, Some(entropies))
         }
         "synthetic-varying-cluster-90" => {
-            synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.90, num_samples, 7.0)
+            let (corpus, entropies) = synthetic_corpus_clustered_geometric(synthetic_corpus_len, 0.90, num_samples, 7.0);
+            (corpus, Some(entropies))
         }
         "synthetic-grid" => {
-            synthetic_corpus_density_autocorr_grid(synthetic_corpus_len, num_samples, num_samples)
+            (synthetic_corpus_density_autocorr_grid(synthetic_corpus_len, num_samples, num_samples), None)
         }
-        "synthetic-grid-cluster" => synthetic_corpus_density_cluster_grid(
+        "synthetic-grid-cluster" => (synthetic_corpus_density_cluster_grid(
             synthetic_corpus_len,
             num_samples,
             num_samples,
             7.0,
-        ),
+        ), None),
         "synthetic-mixed" => {
-            synthetic_corpus_mixed(synthetic_corpus_len, 10, (50, 500), num_samples)
+            (synthetic_corpus_mixed(synthetic_corpus_len, 10, (50, 500), num_samples), None)
         }
         "atebits-bwt-mtf" => {
-            vec![CorpusEntry {
+            (vec![CorpusEntry {
                 name: "atebits-filtered".to_string(),
                 data: parse_as_bwt_mtf("corpus/atebits-filtered.txt"),
-            }]
+            }], None)
         }
         "dracula-bwt-mtf" => {
-            vec![CorpusEntry {
+            (vec![CorpusEntry {
                 name: "dracula".to_string(),
                 data: parse_as_bwt_mtf("corpus/dracula.txt"),
-            }]
+            }], None)
         }
         _ => panic!("Unknown corpus type: {}", corpus_type),
     }
