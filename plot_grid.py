@@ -34,7 +34,7 @@ import seaborn as sns
 
 # Define parameter types and their display names
 PARAM_TYPES = {
-    'local_corr': 'Local Correlation',
+    'autocorr': 'Autocorrelation',
     'cluster': 'Cluster',
 }
 

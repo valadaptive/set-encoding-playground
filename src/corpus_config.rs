@@ -31,17 +31,17 @@ pub fn corpus_possible_values() -> Vec<PossibleValue> {
         PossibleValue::new("synthetic")
             .help("Sets of random bits with increasing densities (0-100%). Uniform random distribution."),
         PossibleValue::new("synthetic-clustered-weak")
-            .help("Synthetic data with weak clustering (local correlation=0.5). Moderate runs of set/unset values."),
+            .help("Synthetic data with weak clustering (autocorrelation=0.5). Moderate runs of set/unset values."),
         PossibleValue::new("synthetic-clustered-strong")
-            .help("Synthetic data with strong clustering (local correlation=0.9). Long runs of set/unset values."),
+            .help("Synthetic data with strong clustering (autocorrelation=0.9). Long runs of set/unset values."),
         PossibleValue::new("synthetic-clustered-extreme")
-            .help("Synthetic data with extreme clustering (local correlation=0.99). Very long runs mimicking real-world patterns."),
+            .help("Synthetic data with extreme clustering (autocorrelation=0.99). Very long runs mimicking real-world patterns."),
         PossibleValue::new("synthetic-varying-autocorr-10")
-            .help("Synthetic data at fixed 10% density with varying local correlation (0.0 to 0.99)."),
+            .help("Synthetic data at fixed 10% density with varying autocorrelation (0.0 to 0.99)."),
         PossibleValue::new("synthetic-varying-autocorr-50")
-            .help("Synthetic data at fixed 50% density with varying local correlation (0.0 to 0.99)."),
+            .help("Synthetic data at fixed 50% density with varying autocorrelation (0.0 to 0.99)."),
         PossibleValue::new("synthetic-varying-autocorr-90")
-            .help("Synthetic data at fixed 90% density with varying local correlation (0.0 to 0.99)."),
+            .help("Synthetic data at fixed 90% density with varying autocorrelation (0.0 to 0.99)."),
         PossibleValue::new("synthetic-varying-cluster-10")
             .help("Synthetic data at fixed 10% density with varying cluster strength (0.0 to 20.0). Uses geometric model."),
         PossibleValue::new("synthetic-varying-cluster-50")
@@ -49,7 +49,7 @@ pub fn corpus_possible_values() -> Vec<PossibleValue> {
         PossibleValue::new("synthetic-varying-cluster-90")
             .help("Synthetic data at fixed 90% density with varying cluster strength (0.0 to 20.0). Uses geometric model."),
         PossibleValue::new("synthetic-grid")
-            .help("2D grid of density × local correlation for heatmap/3D visualization."),
+            .help("2D grid of density × autocorrelation for heatmap/3D visualization."),
         PossibleValue::new("synthetic-grid-cluster")
             .help("2D grid of density × cluster strength (geometric model) for heatmap/3D visualization."),
         PossibleValue::new("synthetic-mixed")

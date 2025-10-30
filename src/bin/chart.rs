@@ -6,6 +6,7 @@ use std::{
 };
 
 use clap::{Arg, Command, builder::PathBufValueParser};
+use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use set_encoding_playground::{
     corpus::CorpusEntry,
     corpus_config::{corpus_possible_values, load_corpus},
@@ -54,10 +55,9 @@ fn extract_svgs_from_html(
 }
 
 fn render_all_charts_to_svgs(
-    all_corpus_data: &[(String, Vec<Vec<usize>>, Vec<String>)],
+    all_corpus_data: &[(String, Vec<Vec<usize>>, Vec<String>, bool)],
     strategies: &[&Box<dyn NamedStrategy + Send + Sync>],
     output_dir: &Path,
-    has_entropy: &[bool],
 ) -> Result<(), Box<dyn Error>> {
     fs::create_dir_all(output_dir)?;
 
@@ -68,10 +68,9 @@ fn render_all_charts_to_svgs(
     let strategy_ids: Vec<String> = strategies.iter().map(|s| s.id().to_string()).collect();
 
     // Generate chart data for each corpus (2 charts per corpus: bar + line)
-    for (i, (corpus_name, results, entry_names)) in all_corpus_data.iter().enumerate() {
+    for (corpus_name, results, entry_names, has_entropy_data) in all_corpus_data.iter() {
         // Determine if this corpus has entropy data
         let num_strategies = strategies.len();
-        let has_entropy_data = has_entropy[i];
 
         // Bar chart data - use arrays instead of objects for efficiency
         let bar_values: Vec<usize> = results.iter().map(|res| res.iter().sum()).collect();
@@ -79,7 +78,7 @@ fn render_all_charts_to_svgs(
         // Build strategy names and IDs including entropy if present
         let mut bar_names: Vec<String> = strategies.iter().map(|s| s.name().to_string()).collect();
         let mut bar_ids: Vec<String> = strategy_ids.clone();
-        if has_entropy_data {
+        if *has_entropy_data {
             bar_names.push("lower bound".to_string());
             bar_ids.push("entropy".to_string());
         }
@@ -125,7 +124,7 @@ fn render_all_charts_to_svgs(
             .collect();
 
         // Add entropy series if present
-        if has_entropy_data {
+        if *has_entropy_data {
             let entropy_res = &results[num_strategies];
             line_series.push(format!(
                 r#"{{"name": "lower bound", "id": "entropy", "values": [{}]}}"#,
@@ -232,7 +231,7 @@ fn main() {
     println!();
 
     // Parameters for synthetic corpora
-    let synthetic_corpus_len = 20000;
+    let synthetic_corpus_len = 200000;
     let num_samples = 50u32;
 
     // Filter strategies if specified
@@ -257,11 +256,11 @@ fn main() {
     );
     println!();
 
-    // Collect all corpus data first
-    let mut all_corpus_data = Vec::new();
-    let mut has_entropy = Vec::new();
-
-    for corpus_type in corpus_types {
+    // Collect all corpus data first.
+    //
+    // Doing the BWT+MTF transforms can be quite heavy, as can generating huge synthetic corpora, so we do it in
+    // parallel with Rayon.
+    let corpora: Vec<_> = corpus_types.par_iter().map(|corpus_type| {
         println!("Processing corpus: {}", corpus_type);
 
         let (corpus_entries, entropies): (Vec<CorpusEntry>, Option<Vec<usize>>) =
@@ -292,14 +291,15 @@ fn main() {
         } else {
             false
         };
-        has_entropy.push(has_entropy_data);
 
-        all_corpus_data.push((corpus_type.clone(), strategy_results, entry_names));
-    }
+        (
+            (*corpus_type).clone(), strategy_results, entry_names, has_entropy_data
+        )
+    }).collect();
 
     // Generate a single HTML file with all charts
     println!("\nRendering all charts in one HTML file...");
-    render_all_charts_to_svgs(&all_corpus_data, &selected_strategies, &output_dir, &has_entropy).unwrap();
+    render_all_charts_to_svgs(&corpora, &selected_strategies, &output_dir).unwrap();
 
     println!("Done!");
 }

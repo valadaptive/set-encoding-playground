@@ -18,30 +18,30 @@ fn entropy_uniform_random(len: usize, density: f64) -> f64 {
     len as f64 * shannon_entropy_bernoulli(density)
 }
 
-/// Calculate Shannon entropy for locally correlated distribution.
+/// Calculate Shannon entropy for autocorrelated distribution.
 ///
 /// This is a first-order Markov chain where:
-/// - With probability local_correlation: copy previous bit
-/// - With probability (1 - local_correlation): sample from Bernoulli(density)
+/// - With probability autocorrelation: copy previous bit
+/// - With probability (1 - autocorrelation): sample from Bernoulli(density)
 ///
 /// The stationary distribution is Bernoulli(density), and the entropy rate is:
 /// H = -Σᵢ πᵢ Σⱼ P(j|i) log₂(P(j|i))
 ///
 /// For this specific Markov chain:
-/// - P(1|1) = local_correlation + (1 - local_correlation) × density
-/// - P(0|1) = (1 - local_correlation) × (1 - density)
-/// - P(1|0) = (1 - local_correlation) × density
-/// - P(0|0) = local_correlation + (1 - local_correlation) × (1 - density)
-fn entropy_locally_correlated(len: usize, density: f64, local_correlation: f64) -> f64 {
+/// - P(1|1) = autocorrelation + (1 - autocorrelation) × density
+/// - P(0|1) = (1 - autocorrelation) × (1 - density)
+/// - P(1|0) = (1 - autocorrelation) × density
+/// - P(0|0) = autocorrelation + (1 - autocorrelation) × (1 - density)
+fn entropy_autocorrelated(len: usize, density: f64, autocorrelation: f64) -> f64 {
     if len == 0 {
         return 0.0;
     }
 
     // Transition probabilities for the Markov chain
     // P(1|1): probability of staying/transitioning to 1 given previous bit was 1
-    let p_1_given_1 = local_correlation + (1.0 - local_correlation) * density;
+    let p_1_given_1 = autocorrelation + (1.0 - autocorrelation) * density;
     // P(1|0): probability of transitioning to 1 given previous bit was 0
-    let p_1_given_0 = (1.0 - local_correlation) * density;
+    let p_1_given_0 = (1.0 - autocorrelation) * density;
 
     // Conditional entropies H(X_t | X_{t-1} = i)
     // shannon_entropy_bernoulli(p) computes -p*log2(p) - (1-p)*log2(1-p)
@@ -152,18 +152,18 @@ pub fn synthetic_corpus(len: usize, num_samples: u32) -> (Vec<CorpusEntry>, Vec<
     (corpus, entropies)
 }
 
-/// Generate synthetic corpus with clustered data using local correlation.
+/// Generate synthetic corpus with clustered data using autocorrelation.
 ///
 /// # Parameters
 /// * `len` - The size of the universe (max value + 1)
-/// * `local_correlation` - Controls clustering (0.0 = uniform random, higher = more clustered)
+/// * `autocorrelation` - Controls clustering (0.0 = uniform random, higher = more clustered)
 /// * `num_samples` - Number of samples to generate with varying densities (0% to 100%)
 ///
 /// # Returns
 /// A tuple of (corpus entries, theoretical entropy in bytes for each entry)
 pub fn synthetic_corpus_clustered(
     len: usize,
-    local_correlation: f64,
+    autocorrelation: f64,
     num_samples: u32,
 ) -> (Vec<CorpusEntry>, Vec<usize>) {
     let mut corpus = Vec::new();
@@ -171,22 +171,22 @@ pub fn synthetic_corpus_clustered(
 
     for density_idx in 0..=num_samples {
         let density = density_idx as f64 / num_samples as f64;
-        let data = generate_locally_correlated(
+        let data = generate_autocorrelated(
             len,
             density,
-            local_correlation,
+            autocorrelation,
             (density_idx as u64) * 1000,
         );
 
         // Calculate theoretical entropy in bits, convert to bytes (rounded up)
-        let entropy_bits = entropy_locally_correlated(len, density, local_correlation);
+        let entropy_bits = entropy_autocorrelated(len, density, autocorrelation);
         let entropy_bytes = (entropy_bits / 8.0).ceil() as usize;
 
         corpus.push(CorpusEntry {
             name: format!(
-                "{:.0}% density, local_corr={:.2}",
+                "{:.0}% density, autocorr={:.2}",
                 density * 100.0,
-                local_correlation
+                autocorrelation
             ),
             data,
         });
@@ -196,12 +196,12 @@ pub fn synthetic_corpus_clustered(
     (corpus, entropies)
 }
 
-/// Generate synthetic corpus with varying local correlation at a fixed density.
+/// Generate synthetic corpus with varying autocorrelation at a fixed density.
 ///
 /// # Parameters
 /// * `len` - The size of the universe (max value + 1)
 /// * `density` - Fixed target density (0.0 to 1.0)
-/// * `num_samples` - Number of samples to generate with varying local correlation (0.0 to 0.99)
+/// * `num_samples` - Number of samples to generate with varying autocorrelation (0.0 to 0.99)
 ///
 /// # Returns
 /// A tuple of (corpus entries, theoretical entropy in bytes for each entry)
@@ -214,22 +214,20 @@ pub fn synthetic_corpus_varying_autocorr(
     let mut entropies = Vec::new();
 
     for corr_idx in 0..=num_samples {
-        // Scale local_correlation from 0.0 to 0.99 (avoid 1.0 which is degenerate)
-        let local_correlation = (corr_idx as f64 / num_samples as f64) * 0.99;
+        // Scale autocorrelation from 0.0 to 0.99 (avoid 1.0 which is degenerate)
+        let autocorrelation = (corr_idx as f64 / num_samples as f64) * 0.99;
         let data =
-            generate_locally_correlated(len, density, local_correlation, (corr_idx as u64) * 1000);
+            generate_autocorrelated(len, density, autocorrelation, (corr_idx as u64) * 1000);
 
         // Calculate theoretical entropy in bits, convert to bytes (rounded up)
-        let entropy_bits = entropy_locally_correlated(len, density, local_correlation);
+        let entropy_bits = entropy_autocorrelated(len, density, autocorrelation);
         let entropy_bytes = (entropy_bits / 8.0).ceil() as usize;
 
-        let avg_run = 1.0 / (1.0 - local_correlation).max(0.01);
         corpus.push(CorpusEntry {
             name: format!(
-                "local_corr={:.3}, {:.0}% density (avg_run={:.1})",
-                local_correlation,
+                "autocorr={:.3}, {:.0}% density",
+                autocorrelation,
                 density * 100.0,
-                avg_run
             ),
             data,
         });
@@ -277,16 +275,16 @@ pub fn synthetic_corpus_density_cluster_grid(
     corpus
 }
 
-/// Generate synthetic corpus with a 2D grid of density × local_correlation combinations.
+/// Generate synthetic corpus with a 2D grid of density × autocorrelation combinations.
 ///
 /// # Parameters
 /// * `len` - The size of the universe (max value + 1)
 /// * `density_samples` - Number of density levels (0% to 100%)
-/// * `autocorr_samples` - Number of local correlation levels (0.0 to 0.99)
+/// * `autocorr_samples` - Number of autocorrelation levels (0.0 to 0.99)
 ///
 /// # Returns
 /// A corpus with `(density_samples + 1) × (autocorr_samples + 1)` entries,
-/// ordered by density (outer loop) then local correlation (inner loop).
+/// ordered by density (outer loop) then autocorrelation (inner loop).
 pub fn synthetic_corpus_density_autocorr_grid(
     len: usize,
     density_samples: u32,
@@ -297,13 +295,13 @@ pub fn synthetic_corpus_density_autocorr_grid(
     for density_idx in 0..=density_samples {
         let density = density_idx as f64 / density_samples as f64;
         for autocorr_idx in 0..=autocorr_samples {
-            let local_correlation = (autocorr_idx as f64 / autocorr_samples as f64) * 0.99;
+            let autocorrelation = (autocorr_idx as f64 / autocorr_samples as f64) * 0.99;
             let seed = (density_idx as u64) * 10000 + (autocorr_idx as u64);
-            let data = generate_locally_correlated(len, density, local_correlation, seed);
+            let data = generate_autocorrelated(len, density, autocorrelation, seed);
             corpus.push(CorpusEntry {
                 name: format!(
-                    "density={:.2}, local_corr={:.3}",
-                    density, local_correlation
+                    "density={:.2}, autocorr={:.3}",
+                    density, autocorrelation
                 ),
                 data,
             });
@@ -313,23 +311,23 @@ pub fn synthetic_corpus_density_autocorr_grid(
     corpus
 }
 
-/// Generate synthetic data with local correlation (short-range clustering).
+/// Generate synthetic data with autocorrelation (short-range clustering).
 ///
-/// Each bit either copies the previous bit with probability `local_correlation`,
+/// Each bit either copies the previous bit with probability `autocorrelation`,
 /// or samples independently from the density distribution.
 ///
 /// # Parameters
 /// * `len` - The size of the universe
 /// * `density` - Target overall density (0.0 to 1.0)
-/// * `local_correlation` - Probability of copying neighbor (0.0 to 1.0):
+/// * `autocorrelation` - Probability of copying neighbor (0.0 to 1.0):
 ///   - 0.0: Pure random (i.i.d. bits)
 ///   - 0.5: Moderate local clustering, avg run = 2
 ///   - 0.9: Strong local clustering, avg run = 10
 /// * `seed` - Random seed for reproducibility
-pub fn generate_locally_correlated(
+pub fn generate_autocorrelated(
     len: usize,
     density: f64,
-    local_correlation: f64,
+    autocorrelation: f64,
     seed: u64,
 ) -> Vec<u32> {
     let mut rng = rand::rngs::SmallRng::seed_from_u64(seed);
@@ -344,10 +342,10 @@ pub fn generate_locally_correlated(
         bits.set(0, true);
     }
 
-    // Subsequent bits: with prob local_correlation, copy previous bit,
+    // Subsequent bits: with prob autocorrelation, copy previous bit,
     // otherwise sample from density distribution
     for i in 1..len {
-        let value = if rng.random_bool(local_correlation) {
+        let value = if rng.random_bool(autocorrelation) {
             // Copy previous bit (creates short runs)
             bits[i - 1]
         } else {
