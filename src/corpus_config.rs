@@ -2,6 +2,7 @@ use clap::builder::PossibleValue;
 
 use crate::corpus::{
     CorpusEntry,
+    burrows_wheeler::parse_as_bwt_mtf,
     google_fonts_json::parse_google_fonts,
     nam_files::{parse_nam_files, parse_subset_slices_files},
     synthetic::{
@@ -23,6 +24,10 @@ pub fn corpus_possible_values() -> Vec<PossibleValue> {
             .help("Unicode Character Database properties (binary and enumerated). Contains sets for properties like Script, Block, White_Space, etc."),
         PossibleValue::new("language-membership")
             .help("Bitsets where density increases within each set. Tests performance with non-uniform density distribution."),
+        PossibleValue::new("atebits-bwt-mtf")
+            .help("The Letterpress word list (https://github.com/lorenbrichter/Words) put through the Burrows-Wheeler and move-to-front transforms. Notably not \"range-y\"."),
+        PossibleValue::new("dracula-bwt-mtf")
+            .help("Bram Stoker's *Dracula* put through the Burrows-Wheeler and move-to-front transforms. Notably not \"range-y\"."),
         PossibleValue::new("synthetic")
             .help("Sets of random bits with increasing densities (0-100%). Uniform random distribution."),
         PossibleValue::new("synthetic-clustered-weak")
@@ -110,6 +115,18 @@ pub fn load_corpus(
         ),
         "synthetic-mixed" => {
             synthetic_corpus_mixed(synthetic_corpus_len, 10, (50, 500), num_samples)
+        }
+        "atebits-bwt-mtf" => {
+            vec![CorpusEntry {
+                name: "atebits-filtered".to_string(),
+                data: parse_as_bwt_mtf("corpus/atebits-filtered.txt"),
+            }]
+        }
+        "dracula-bwt-mtf" => {
+            vec![CorpusEntry {
+                name: "dracula".to_string(),
+                data: parse_as_bwt_mtf("corpus/dracula.txt"),
+            }]
         }
         _ => panic!("Unknown corpus type: {}", corpus_type),
     }
