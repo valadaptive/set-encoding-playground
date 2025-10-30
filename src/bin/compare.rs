@@ -62,7 +62,9 @@ fn main() {
                 .value_parser(
                     STRATEGIES
                         .iter()
-                        .map(|s| PossibleValue::new(s.id()).help(s.name()))
+                        .map(|s| {
+                            PossibleValue::new(s.id().into_owned()).help(s.name().into_owned())
+                        })
                         .collect::<Vec<_>>(),
                 ),
         )
@@ -104,27 +106,35 @@ fn main() {
     let ids: Vec<&str> = strategy_ids.map(|s| s.as_str()).collect();
     let selected_strategies: Vec<&Box<dyn NamedStrategy + Send + Sync>> = STRATEGIES
         .iter()
-        .filter(|s| ids.contains(&s.id()))
+        .filter(|s| ids.contains(&s.id().as_ref()))
         .collect();
 
     let corpus_type = matches.get_one::<String>("corpus").unwrap();
     let synthetic_corpus_len = 20000;
     let num_samples = 50u32;
 
-    let (corpus_files, entropies) = load_corpus(corpus_type, synthetic_corpus_len as usize, num_samples);
+    let (corpus_files, entropies) =
+        load_corpus(corpus_type, synthetic_corpus_len as usize, num_samples);
 
     let mut table = Table::new();
     table.load_preset(UTF8_FULL);
     let num_strategies = selected_strategies.len();
     let has_entropy = entropies.is_some();
-    let total_columns = if has_entropy { num_strategies + 1 } else { num_strategies };
+    let total_columns = if has_entropy {
+        num_strategies + 1
+    } else {
+        num_strategies
+    };
 
     let mut sum = vec![0usize; total_columns];
     let mut sum_compressed = vec![0usize; total_columns];
     let mut accumulated = vec![0usize; total_columns];
 
     // Build header with strategy names and optional entropy
-    let mut header: Vec<String> = selected_strategies.iter().map(|s| s.name().to_string()).collect();
+    let mut header: Vec<String> = selected_strategies
+        .iter()
+        .map(|s| s.name().to_string())
+        .collect();
     if has_entropy {
         header.push("Theoretical Entropy".to_string());
     }
@@ -147,18 +157,22 @@ fn main() {
         }
 
         // Build row with strategy results and optional entropy
-        let mut row_values: Vec<String> = results.iter().zip(accumulated.iter_mut()).map(|(r, acc)| {
-            let mut len = if display_compressed {
-                r.compressed.len()
-            } else {
-                r.encoded.len()
-            };
-            if display_cumulative {
-                *acc += len;
-                len = *acc;
-            }
-            len.to_string()
-        }).collect();
+        let mut row_values: Vec<String> = results
+            .iter()
+            .zip(accumulated.iter_mut())
+            .map(|(r, acc)| {
+                let mut len = if display_compressed {
+                    r.compressed.len()
+                } else {
+                    r.encoded.len()
+                };
+                if display_cumulative {
+                    *acc += len;
+                    len = *acc;
+                }
+                len.to_string()
+            })
+            .collect();
 
         if let Some(ref entropy_values) = entropies {
             let mut len = entropy_values[entry_idx];

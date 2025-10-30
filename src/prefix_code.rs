@@ -19,6 +19,30 @@ pub fn gamma_decode(input: &mut &BitSlice<u8, Msb0>) -> Option<u32> {
     Some(n)
 }
 
+pub fn exp_golomb_encode(x: u32, output: &mut BitVec<u8, Msb0>, k: u32) {
+    let codeword = x + (1 << k);
+    let bit_len = codeword.ilog2() + 1;
+    let num_leading_zeroes = bit_len - 1 - k;
+    let start = output.len();
+    output.resize(
+        start + bit_len as usize + num_leading_zeroes as usize,
+        false,
+    );
+    let code_start = start + num_leading_zeroes as usize;
+    output[code_start..code_start + bit_len as usize].store_be(codeword);
+}
+
+pub fn exp_golomb_decode(input: &mut &BitSlice<u8, Msb0>, k: u32) -> Option<u32> {
+    let num_zeroes = input.leading_zeros();
+    if num_zeroes == input.len() {
+        return None;
+    }
+    let bit_len = num_zeroes + k as usize + 1;
+    let n = input[num_zeroes..num_zeroes + bit_len].load_be::<u32>() - (1 << k);
+    *input = &input[num_zeroes + bit_len..];
+    Some(n)
+}
+
 pub fn delta_encode(x: u32, output: &mut BitVec<u8, Msb0>) {
     assert!(x > 0);
     let log = x.ilog2();
@@ -199,6 +223,16 @@ impl PrefixCode for LevenshteinCode {
 
     fn decode(&self, input: &mut &BitSlice<u8, Msb0>) -> Option<u32> {
         Some(levenshtein_decode(input)? + 1)
+    }
+}
+pub struct ExpGolombCode(pub u32);
+impl PrefixCode for ExpGolombCode {
+    fn encode(&self, x: u32, output: &mut BitVec<u8, Msb0>) {
+        exp_golomb_encode(x - 1, output, self.0);
+    }
+
+    fn decode(&self, input: &mut &BitSlice<u8, Msb0>) -> Option<u32> {
+        Some(exp_golomb_decode(input, self.0)? + 1)
     }
 }
 
@@ -523,5 +557,75 @@ mod tests {
 
         assert_eq!(decoded, values);
         assert!(slice.is_empty());
+    }
+
+    #[test]
+    fn test_exp_golomb_k0() {
+        let mut bits = BitVec::<u8, Msb0>::new();
+        let values = vec![5, 28, 9, 7];
+
+        for &val in &values {
+            exp_golomb_encode(val, &mut bits, 0);
+        }
+
+        let mut slice = bits.as_bitslice();
+        let mut decoded = Vec::new();
+
+        while let Some(decoded_value) = exp_golomb_decode(&mut slice, 0) {
+            decoded.push(decoded_value);
+        }
+
+        assert_eq!(decoded, values);
+        assert!(slice.is_empty());
+    }
+
+    #[test]
+    fn test_exp_golomb_k2() {
+        let mut bits = BitVec::<u8, Msb0>::new();
+        let values = vec![5, 28, 9, 7];
+
+        for &val in &values {
+            exp_golomb_encode(val, &mut bits, 2);
+        }
+
+        let mut slice = bits.as_bitslice();
+        let mut decoded = Vec::new();
+
+        while let Some(decoded_value) = exp_golomb_decode(&mut slice, 2) {
+            decoded.push(decoded_value);
+        }
+
+        assert_eq!(decoded, values);
+        assert!(slice.is_empty());
+    }
+
+    #[test]
+    fn test_exp_golomb_size() {
+        let value_sizes = vec![
+            (0, 1, 2, 3, 4),
+            (1, 3, 2, 3, 4),
+            (2, 3, 4, 3, 4),
+            (4, 5, 4, 5, 4),
+            (12, 7, 6, 7, 6),
+            (16, 9, 8, 7, 6),
+        ];
+
+        for &(value, k0, k1, k2, k3) in &value_sizes {
+            let mut bits = BitVec::<u8, Msb0>::new();
+            exp_golomb_encode(value, &mut bits, 0);
+            assert_eq!(bits.len(), k0, "{}", value);
+
+            let mut bits = BitVec::<u8, Msb0>::new();
+            exp_golomb_encode(value, &mut bits, 1);
+            assert_eq!(bits.len(), k1, "{}", value);
+
+            let mut bits = BitVec::<u8, Msb0>::new();
+            exp_golomb_encode(value, &mut bits, 2);
+            assert_eq!(bits.len(), k2, "{}", value);
+
+            let mut bits = BitVec::<u8, Msb0>::new();
+            exp_golomb_encode(value, &mut bits, 3);
+            assert_eq!(bits.len(), k3, "{}", value);
+        }
     }
 }

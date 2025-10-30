@@ -1,4 +1,4 @@
-use std::{collections::BTreeSet, io::Write, ops::RangeInclusive, sync::LazyLock};
+use std::{borrow::Cow, collections::BTreeSet, io::Write, ops::RangeInclusive, sync::LazyLock};
 
 use bitvec::{
     order::{Lsb0, Msb0},
@@ -13,7 +13,9 @@ use crate::{
         StandardEncoding,
     },
     elias_fano::EliasFano,
-    prefix_code::{DeltaCode, GammaCode, GolombRiceCode, LevenshteinCode, PrefixCode},
+    prefix_code::{
+        DeltaCode, ExpGolombCode, GammaCode, GolombRiceCode, LevenshteinCode, PrefixCode,
+    },
     read_varint, write_varint,
 };
 
@@ -23,8 +25,8 @@ pub trait Strategy {
 }
 
 pub trait NamedStrategy: Strategy {
-    fn name(&self) -> &'static str;
-    fn id(&self) -> &'static str;
+    fn name(&self) -> Cow<'static, str>;
+    fn id(&self) -> Cow<'static, str>;
 }
 
 pub struct ArrayOfIntegersStrategy;
@@ -45,11 +47,11 @@ impl Strategy for ArrayOfIntegersStrategy {
     }
 }
 impl NamedStrategy for ArrayOfIntegersStrategy {
-    fn name(&self) -> &'static str {
-        "plain array of integers"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("plain array of integers")
     }
-    fn id(&self) -> &'static str {
-        "plain-array"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("plain-array")
     }
 }
 
@@ -73,11 +75,11 @@ impl Strategy for ArrayOfVarIntsStrategy {
     }
 }
 impl NamedStrategy for ArrayOfVarIntsStrategy {
-    fn name(&self) -> &'static str {
-        "array of LEB128 integers"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("array of LEB128 integers")
     }
-    fn id(&self) -> &'static str {
-        "varint-array"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("varint-array")
     }
 }
 
@@ -106,11 +108,11 @@ impl Strategy for ArrayOfDeltaVarIntsStrategy {
     }
 }
 impl NamedStrategy for ArrayOfDeltaVarIntsStrategy {
-    fn name(&self) -> &'static str {
-        "gap-coded LEB128 ints"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("gap-coded LEB128 ints")
     }
-    fn id(&self) -> &'static str {
-        "gap-varint"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("gap-varint")
     }
 }
 
@@ -143,38 +145,38 @@ impl<T: PrefixCode> Strategy for ArrayOfPrefixCodedIntsStrategy<T> {
 }
 
 impl NamedStrategy for ArrayOfPrefixCodedIntsStrategy<GammaCode> {
-    fn name(&self) -> &'static str {
-        "gamma-coded gaps"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("gamma-coded gaps")
     }
-    fn id(&self) -> &'static str {
-        "gamma-gaps"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("gamma-gaps")
     }
 }
 
 impl NamedStrategy for ArrayOfPrefixCodedIntsStrategy<DeltaCode> {
-    fn name(&self) -> &'static str {
-        "delta-coded gaps"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("delta-coded gaps")
     }
-    fn id(&self) -> &'static str {
-        "delta-gaps"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("delta-gaps")
     }
 }
 
 impl NamedStrategy for ArrayOfPrefixCodedIntsStrategy<GolombRiceCode> {
-    fn name(&self) -> &'static str {
-        "Golomb-Rice-coded gaps"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("Golomb-Rice-coded gaps")
     }
-    fn id(&self) -> &'static str {
-        "golomb-gaps"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("golomb-gaps")
     }
 }
 
 impl NamedStrategy for ArrayOfPrefixCodedIntsStrategy<LevenshteinCode> {
-    fn name(&self) -> &'static str {
-        "levenshtein-coded gaps"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("levenshtein-coded gaps")
     }
-    fn id(&self) -> &'static str {
-        "levenshtein-gaps"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("levenshtein-gaps")
     }
 }
 
@@ -216,29 +218,29 @@ impl<T: PrefixCode> Strategy for ArrayOfPrefixCodedRunsStrategy<T> {
 }
 
 impl NamedStrategy for ArrayOfPrefixCodedRunsStrategy<GammaCode> {
-    fn name(&self) -> &'static str {
-        "gamma-coded run lengths"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("gamma-coded run lengths")
     }
-    fn id(&self) -> &'static str {
-        "gamma-runs"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("gamma-runs")
     }
 }
 
 impl NamedStrategy for ArrayOfPrefixCodedRunsStrategy<DeltaCode> {
-    fn name(&self) -> &'static str {
-        "delta-coded run lengths"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("delta-coded run lengths")
     }
-    fn id(&self) -> &'static str {
-        "delta-runs"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("delta-runs")
     }
 }
 
 impl NamedStrategy for ArrayOfPrefixCodedRunsStrategy<LevenshteinCode> {
-    fn name(&self) -> &'static str {
-        "levenshtein-coded run lengths"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("levenshtein-coded run lengths")
     }
-    fn id(&self) -> &'static str {
-        "levenshtein-runs"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("levenshtein-runs")
     }
 }
 
@@ -286,11 +288,11 @@ impl Strategy for VarIntRangeStrategy {
     }
 }
 impl NamedStrategy for VarIntRangeStrategy {
-    fn name(&self) -> &'static str {
-        "LEB128 + ranges"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("LEB128 + ranges")
     }
-    fn id(&self) -> &'static str {
-        "varint-ranges"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("varint-ranges")
     }
 }
 
@@ -324,11 +326,11 @@ impl Strategy for BitSetStrategy {
     }
 }
 impl NamedStrategy for BitSetStrategy {
-    fn name(&self) -> &'static str {
-        "plain bitset"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("plain bitset")
     }
-    fn id(&self) -> &'static str {
-        "bitset"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("bitset")
     }
 }
 
@@ -343,11 +345,11 @@ impl Strategy for CompressedBitSetStrategy {
     }
 }
 impl NamedStrategy for CompressedBitSetStrategy {
-    fn name(&self) -> &'static str {
-        "zlib'd bitset"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("zlib'd bitset")
     }
-    fn id(&self) -> &'static str {
-        "zlib-bitset"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("zlib-bitset")
     }
 }
 
@@ -503,18 +505,18 @@ impl Strategy for TriplePartitionedStrategy {
     }
 }
 impl NamedStrategy for TriplePartitionedStrategy {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> Cow<'static, str> {
         if self.elias_fano {
-            "triple partitioned + E-F"
+            Cow::Borrowed("triple partitioned + E-F")
         } else {
-            "triple partitioned"
+            Cow::Borrowed("triple partitioned")
         }
     }
-    fn id(&self) -> &'static str {
+    fn id(&self) -> Cow<'static, str> {
         if self.elias_fano {
-            "triple-ef"
+            Cow::Borrowed("triple-ef")
         } else {
-            "triple"
+            Cow::Borrowed("triple")
         }
     }
 }
@@ -712,29 +714,38 @@ impl<T: PrefixCode> FlipCodingStrategy<T> {
 }
 
 impl NamedStrategy for FlipCodingStrategy<GammaCode> {
-    fn name(&self) -> &'static str {
-        "flip coding (gamma)"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("flip coding (gamma)")
     }
-    fn id(&self) -> &'static str {
-        "flip-gamma"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("flip-gamma")
     }
 }
 
 impl NamedStrategy for FlipCodingStrategy<DeltaCode> {
-    fn name(&self) -> &'static str {
-        "flip coding (delta)"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("flip coding (delta)")
     }
-    fn id(&self) -> &'static str {
-        "flip-delta"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("flip-delta")
     }
 }
 
 impl NamedStrategy for FlipCodingStrategy<LevenshteinCode> {
-    fn name(&self) -> &'static str {
-        "flip coding (levenshtein)"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("flip coding (levenshtein)")
     }
-    fn id(&self) -> &'static str {
-        "flip-levenshtein"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("flip-levenshtein")
+    }
+}
+
+impl NamedStrategy for FlipCodingStrategy<ExpGolombCode> {
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Owned(format!("flip coding (exp-golomb, k = {})", self.0.0))
+    }
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Owned(format!("flip-exp-golomb-{}", self.0.0))
     }
 }
 
@@ -820,11 +831,11 @@ impl<T: PrefixCode + Copy> Strategy for FlipCodingReferenceImpl<T> {
     }
 }
 impl NamedStrategy for FlipCodingReferenceImpl<GammaCode> {
-    fn name(&self) -> &'static str {
-        "flip coding (gamma)"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("flip coding (gamma)")
     }
-    fn id(&self) -> &'static str {
-        "flip-gamma-ref"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("flip-gamma-ref")
     }
 }
 
@@ -850,11 +861,11 @@ impl Strategy for EliasFanoStrategy {
     }
 }
 impl NamedStrategy for EliasFanoStrategy {
-    fn name(&self) -> &'static str {
-        "Elias-Fano"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("Elias-Fano")
     }
-    fn id(&self) -> &'static str {
-        "elias-fano"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("elias-fano")
     }
 }
 
@@ -869,30 +880,30 @@ impl<T: BitEncodingStrategy> Strategy for InterpolativeCodingStrategy<T> {
     }
 }
 impl NamedStrategy for InterpolativeCodingStrategy<StandardEncoding> {
-    fn name(&self) -> &'static str {
-        "binary interp. (standard)"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("binary interp. (standard)")
     }
 
-    fn id(&self) -> &'static str {
-        "binary-interp-standard"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("binary-interp-standard")
     }
 }
 impl NamedStrategy for InterpolativeCodingStrategy<LeftmostMinimalEncoding> {
-    fn name(&self) -> &'static str {
-        "binary interp. (leftmost)"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("binary interp. (leftmost)")
     }
 
-    fn id(&self) -> &'static str {
-        "binary-interp-leftmost"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("binary-interp-leftmost")
     }
 }
 impl NamedStrategy for InterpolativeCodingStrategy<CenteredMinimalEncoding> {
-    fn name(&self) -> &'static str {
-        "binary interp. (centered)"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("binary interp. (centered)")
     }
 
-    fn id(&self) -> &'static str {
-        "binary-interp-centered"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("binary-interp-centered")
     }
 }
 
@@ -907,30 +918,30 @@ impl<T: BitEncodingStrategy> Strategy for SeqInterpolativeCodingStrategy<T> {
     }
 }
 impl NamedStrategy for SeqInterpolativeCodingStrategy<StandardEncoding> {
-    fn name(&self) -> &'static str {
-        "seq. binary interp. (standard)"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("seq. binary interp. (standard)")
     }
 
-    fn id(&self) -> &'static str {
-        "seq-binary-interp-standard"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("seq-binary-interp-standard")
     }
 }
 impl NamedStrategy for SeqInterpolativeCodingStrategy<LeftmostMinimalEncoding> {
-    fn name(&self) -> &'static str {
-        "seq. binary interp. (leftmost)"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("seq. binary interp. (leftmost)")
     }
 
-    fn id(&self) -> &'static str {
-        "seq-binary-interp-leftmost"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("seq-binary-interp-leftmost")
     }
 }
 impl NamedStrategy for SeqInterpolativeCodingStrategy<CenteredMinimalEncoding> {
-    fn name(&self) -> &'static str {
-        "seq. binary interp. (centered)"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("seq. binary interp. (centered)")
     }
 
-    fn id(&self) -> &'static str {
-        "seq-binary-interp-centered"
+    fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed("seq-binary-interp-centered")
     }
 }
 
@@ -949,6 +960,9 @@ pub static STRATEGIES: LazyLock<Vec<Box<dyn NamedStrategy + Send + Sync>>> = Laz
         //Box::new(FlipCodingReferenceImpl(GammaCode)),
         Box::new(FlipCodingStrategy(DeltaCode)),
         Box::new(FlipCodingStrategy(LevenshteinCode)),
+        Box::new(FlipCodingStrategy(ExpGolombCode(1))),
+        Box::new(FlipCodingStrategy(ExpGolombCode(2))),
+        Box::new(FlipCodingStrategy(ExpGolombCode(3))),
         Box::new(VarIntRangeStrategy),
         Box::new(BitSetStrategy),
         Box::new(CompressedBitSetStrategy),
