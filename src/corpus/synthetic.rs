@@ -469,9 +469,8 @@ pub fn synthetic_corpus_clustered_geometric(
         let avg_run_length = cluster_strength.exp2(); // 2^cluster_strength
         corpus.push(CorpusEntry {
             name: format!(
-                "{:.0}% density, cluster={:.2} (avg_run={:.1})",
+                "{:.0}% density, avg_run={:.1}",
                 density * 100.0,
-                cluster_strength,
                 avg_run_length
             ),
             data,
