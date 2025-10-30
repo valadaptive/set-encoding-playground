@@ -28,7 +28,7 @@
         });
 
         function renderBarChart(container, chartData) {
-            const margin = {top: 40, right: 30, bottom: 120, left: 80};
+            const margin = {top: 50, right: 30, bottom: 120, left: 80};
             const baseWidth = 1200;
             const baseHeight = 600;
             const width = baseWidth - margin.left - margin.right;
@@ -52,7 +52,7 @@
             // Title
             g.append("text")
                 .attr("x", width / 2)
-                .attr("y", -10)
+                .attr("y", -20)
                 .attr("text-anchor", "middle")
                 .attr("font-size", "20px")
                 .attr("font-weight", "bold")
