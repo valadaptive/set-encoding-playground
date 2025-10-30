@@ -29,18 +29,22 @@
 
         function renderBarChart(container, chartData) {
             const margin = {top: 40, right: 30, bottom: 120, left: 80};
-            const width = 1200 - margin.left - margin.right;
-            const height = 600 - margin.top - margin.bottom;
+            const baseWidth = 1200;
+            const baseHeight = 600;
+            const width = baseWidth - margin.left - margin.right;
+            const height = baseHeight - margin.top - margin.bottom;
 
             const svg = container.append("svg")
-                .attr("width", width + margin.left + margin.right)
-                .attr("height", height + margin.top + margin.bottom);
+                .attr("width", baseWidth)
+                .attr("height", baseHeight)
+                .attr("xmlns", "http://www.w3.org/2000/svg")
+                .attr("id", "chart");
 
             // White background
-            svg.append("rect")
-                .attr("width", width + margin.left + margin.right)
-                .attr("height", height + margin.top + margin.bottom)
-                .attr("fill", "white");
+            /*svg.append("rect")
+                .attr("width", baseWidth)
+                .attr("height", baseHeight)
+                .attr("fill", "white");*/
 
             const g = svg.append("g")
                 .attr("transform", "translate(" + margin.left + "," + margin.top + ")");
@@ -53,6 +57,7 @@
                 .attr("font-size", "20px")
                 .attr("font-weight", "bold")
                 .attr("font-family", "sans-serif")
+                .attr("fill", "currentColor")
                 .text(chartData.title);
 
             // X scale
@@ -80,12 +85,13 @@
 
             // X axis
             g.append("g")
-                .attr("font-size", "12px")
+                .attr("id", "bottom")
                 .attr("font-family", "sans-serif")
                 .attr("transform", "translate(0," + height + ")")
                 .call(d3.axisBottom(x))
+                .attr("font-size", "14px")
                 .selectAll("text")
-                .attr("transform", "rotate(-45)")
+                .attr("transform", "rotate(-22.5)")
                 .style("text-anchor", "end")
                 .attr("dx", "-0.8em")
                 .attr("dy", "0.15em");
@@ -105,6 +111,7 @@
                 .attr("text-anchor", "middle")
                 .attr("font-size", "14px")
                 .attr("font-family", "sans-serif")
+                .attr("fill", "currentColor")
                 .text(chartData.yLabel || "Value");
 
             // Bars
@@ -126,8 +133,9 @@
                 .attr("x", (d, i) => x(chartData.labels[i]) + x.bandwidth() / 2)
                 .attr("y", d => y(d) - 5)
                 .attr("text-anchor", "middle")
-                .attr("font-size", "10px")
+                .attr("font-size", "12px")
                 .attr("font-family", "sans-serif")
+                .attr("fill", "currentColor")
                 .text(d => d.toLocaleString());
         }
 
@@ -135,6 +143,7 @@
             // Determine if we'll show all labels based on available space
             const minPixelsPerLabel = 12;
             const baseWidth = 1200;
+            const baseHeight = 600;
             const marginLeft = 120;
             const marginRight = 200;
             const availableWidth = baseWidth - marginLeft - marginRight;
@@ -144,21 +153,21 @@
                                   (availableWidth / chartData.xLabels.length) >= minPixelsPerLabel;
 
             // Adjust bottom margin based on whether we're showing rotated labels
-            const bottomMargin = showAllLabels ? 120 : 40;  // More space for rotated labels
-
-            const margin = {top: 40, right: marginRight, bottom: bottomMargin, left: marginLeft};
+            const margin = {top: 40, right: marginRight, bottom: showAllLabels ? 120 : 40, left: marginLeft};
             const width = baseWidth - margin.left - margin.right;
-            const height = 600 - margin.top - margin.bottom;
+            const height = baseHeight - margin.top - margin.bottom;
 
             const svg = container.append("svg")
-                .attr("width", width + margin.left + margin.right)
-                .attr("height", height + margin.top + margin.bottom);
+                .attr("width", baseWidth)
+                .attr("height", baseHeight)
+                .attr("xmlns", "http://www.w3.org/2000/svg")
+                .attr("id", "chart");
 
             // White background
-            svg.append("rect")
-                .attr("width", width + margin.left + margin.right)
-                .attr("height", height + margin.top + margin.bottom)
-                .attr("fill", "white");
+            /*svg.append("rect")
+                .attr("width", baseWidth)
+                .attr("height", baseHeight)
+                .attr("fill", "white");*/
 
             const g = svg.append("g")
                 .attr("transform", "translate(" + margin.left + "," + margin.top + ")");
@@ -171,6 +180,7 @@
                 .attr("font-size", "20px")
                 .attr("font-weight", "bold")
                 .attr("font-family", "sans-serif")
+                .attr("fill", "currentColor")
                 .text(chartData.title);
 
             // Find global min/max for all series
@@ -237,6 +247,7 @@
                 .attr("text-anchor", "middle")
                 .attr("font-size", "14px")
                 .attr("font-family", "sans-serif")
+                .attr("fill", "currentColor")
                 .text(chartData.yLabel || "Value");
 
             // Line generator
@@ -274,6 +285,7 @@
                     .attr("y", 12)
                     .attr("font-size", "12px")
                     .attr("font-family", "sans-serif")
+                    .attr("fill", "currentColor")
                     .text(series.name);
             });
         }
