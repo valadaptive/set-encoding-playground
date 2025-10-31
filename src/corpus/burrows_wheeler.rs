@@ -1,3 +1,10 @@
+//! Burrows-Wheeler and move-to-front transforms, for preprocessing text into a format that is amenable to
+//! sequence-of-integers compression.
+//!
+//! The Burrows-Wheeler implementation was based on
+//! https://bugfix-66.com/7f0f425d3eee8def16e1102d054fd45394d027a8001cbb98cceecf2343cb6fa1 and
+//! https://bugfix-66.com/72949624ebbb28b3d0ce5d700970a8857d354b2162f59f176c4b1066ef81b41a.
+
 use std::path::Path;
 
 pub fn burrows_wheeler(chunk: &[u8], dest: &mut [u8]) -> usize {
