@@ -77,9 +77,9 @@
         });
 
         function renderBarChart(container, chartData) {
-            const margin = {top: 50, right: 30, bottom: 120, left: 80};
-            const baseWidth = 1200;
-            const baseHeight = 600;
+            const margin = {top: 50, right: 30, bottom: 100, left: 80};
+            const baseWidth = 800;
+            const baseHeight = 450;
             const width = baseWidth - margin.left - margin.right;
             const height = baseHeight - margin.top - margin.bottom;
 
@@ -138,8 +138,9 @@
                 .attr("font-size", "14px")
                 .attr("font-family", fontFamily)
                 .selectAll("text")
-                .attr("transform", "rotate(-22.5)")
+                .attr("transform", "rotate(-30)")
                 .style("text-anchor", "end")
+                .style("font-stretch", "condensed")
                 .attr("dx", "-0.8em")
                 .attr("dy", "0.15em");
 
@@ -188,19 +189,19 @@
 
         function renderLineChart(container, chartData) {
             // Determine if we'll show all labels based on available space
-            const minPixelsPerLabel = 12;
-            const baseWidth = 1200;
-            const baseHeight = 600;
-            const marginLeft = 120;
-            const marginRight = 200;
+            const minPixelsPerLabel = 8;
+            const baseWidth = 800;
+            const baseHeight = 450;
+            const marginLeft = 80;
+            const marginRight = 160;
             const availableWidth = baseWidth - marginLeft - marginRight;
 
             const showAllLabels = chartData.xLabels &&
                                   chartData.xLabels.length > 0 &&
-                                  (availableWidth / chartData.xLabels.length) >= minPixelsPerLabel;
+                                  (availableWidth * 2 / chartData.xLabels.length) >= minPixelsPerLabel;
 
             // Adjust bottom margin based on whether we're showing rotated labels
-            const margin = {top: 40, right: marginRight, bottom: showAllLabels ? 120 : 40, left: marginLeft};
+            const margin = {top: 40, right: marginRight, bottom: showAllLabels ? 80 : 40, left: marginLeft};
             const width = baseWidth - margin.left - margin.right;
             const height = baseHeight - margin.top - margin.bottom;
 
@@ -258,8 +259,8 @@
             const xAxis = d3.axisBottom(x);
 
             if (showAllLabels) {
-                // Use all entry labels if there's enough space
-                xAxis.tickValues(d3.range(0, chartData.xLabels.length))
+                // Use every other entry label if there's enough space
+                xAxis.tickValues(d3.range(0, chartData.xLabels.length, 2))
                      .tickFormat(i => chartData.xLabels[i]);
             }
 
@@ -272,9 +273,11 @@
             if (showAllLabels) {
                 // Only rotate labels if we're showing all of them
                 xAxisGroup.selectAll("text")
-                    .attr("transform", "rotate(-45)")
+                    .attr("transform", "rotate(-35)")
                     .attr("dx", "-0.5em")
                     .attr("dy", "0.5em")
+                    .attr("font-size", "9px")
+                    .style("font-stretch", "condensed")
                     .style("text-anchor", "end");
             }
 
@@ -301,23 +304,34 @@
                 .x((d, i) => x(i))
                 .y(d => y(d));
 
+            // Create a group for all lines
+            const linesGroup = g.append("g")
+                .attr("class", "lines-group");
+
             // Draw lines for each series
             chartData.series.forEach((series, i) => {
-                g.append("path")
+                linesGroup.append("path")
                     .datum(series.values)
+                    .attr("class", "line-path series-" + i)
                     .attr("fill", "none")
                     .attr("stroke", getColor(series.id, i))
                     .attr("stroke-width", 2)
                     .attr("d", line);
             });
 
+            // Create a group for highlight lines (will be populated on hover)
+            const highlightGroup = g.append("g")
+                .attr("class", "highlight-group");
+
             // Add legend
             const legend = g.append("g")
-                .attr("transform", "translate(" + (width + 10) + ", 20)");
+                .attr("transform", "translate(" + (width + 10) + ", 20)")
+                .style("font-stretch", "condensed");
 
             chartData.series.forEach((series, i) => {
                 const legendRow = legend.append("g")
-                    .attr("transform", "translate(0," + (i * 20) + ")");
+                    .attr("transform", "translate(0," + (i * 20) + ")")
+                    .attr("class", "legend-item");
 
                 // Legend color box
                 legendRow.append("rect")
