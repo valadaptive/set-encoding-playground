@@ -55,6 +55,7 @@ fn extract_svgs_from_html(
 }
 
 fn render_all_charts_to_svgs(
+    chrome_command: &Path,
     all_corpus_data: &[(String, Vec<Vec<usize>>, Vec<String>, bool)],
     strategies: &[&Box<dyn NamedStrategy + Send + Sync>],
     output_dir: &Path,
@@ -163,7 +164,7 @@ fn render_all_charts_to_svgs(
     println!("  Rendering with headless Chrome...");
 
     // Run headless Chrome to render the HTML
-    let output = ProcessCommand::new("google-chrome-stable")
+    let output = ProcessCommand::new(chrome_command)
         .args(&["--headless", "--dump-dom", temp_html.to_str().unwrap()])
         .output()?;
 
@@ -221,6 +222,16 @@ fn main() {
                 .default_value("charts")
                 .value_parser(PathBufValueParser::new()),
         )
+        .arg(
+            Arg::new("chrome")
+                .long("chrome")
+                .value_name("CHROME_COMMAND")
+                .help(
+                    "Command or path to the Google Chrome binary to run in order to generate SVGs",
+                )
+                .default_value("google-chrome-stable")
+                .value_parser(PathBufValueParser::new()),
+        )
         .get_matches();
 
     let corpus_types: Vec<&String> = matches.get_many::<String>("corpora").unwrap().collect();
@@ -228,6 +239,7 @@ fn main() {
         .get_many::<String>("strategies")
         .map(|ids| ids.map(|s| s.as_str()).collect());
     let output_dir = matches.get_one::<PathBuf>("output").unwrap();
+    let chrome_command = matches.get_one::<PathBuf>("chrome").unwrap();
 
     println!("Generating charts for {} corpora", corpus_types.len());
     println!("Output directory: {:?}", output_dir);
@@ -308,7 +320,7 @@ fn main() {
 
     // Generate a single HTML file with all charts
     println!("\nRendering all charts in one HTML file...");
-    render_all_charts_to_svgs(&corpora, &selected_strategies, &output_dir).unwrap();
+    render_all_charts_to_svgs(chrome_command, &corpora, &selected_strategies, &output_dir).unwrap();
 
     println!("Done!");
 }

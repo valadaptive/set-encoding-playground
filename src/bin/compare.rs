@@ -2,6 +2,7 @@ use std::io::{BufWriter, Write};
 
 use clap::{Arg, Command, builder::PossibleValue};
 use comfy_table::{Cell, Table, presets::UTF8_FULL};
+use rayon::prelude::*;
 use set_encoding_playground::{
     Ranges,
     corpus::CorpusEntry,
@@ -140,10 +141,14 @@ fn main() {
     }
     table.set_header(std::iter::once("").chain(header.iter().map(|s| s.as_str())));
 
-    let mut corpus_results = Vec::new();
-    for (entry_idx, CorpusEntry { name, data }) in corpus_files.iter().enumerate() {
-        let results = run_strategies(data, selected_strategies.iter().copied());
+    let corpus_results = corpus_files
+        .par_iter()
+        .map(|CorpusEntry { data, .. }| run_strategies(data, selected_strategies.iter().copied()))
+        .collect::<Vec<_>>();
 
+    for (entry_idx, (results, CorpusEntry { name, .. })) in
+        corpus_results.iter().zip(corpus_files.iter()).enumerate()
+    {
         // Update sums for strategies
         for (i, result) in results.iter().enumerate() {
             sum[i] += result.encoded.len();
@@ -184,8 +189,8 @@ fn main() {
         }
 
         table.add_row(std::iter::once(name.clone()).chain(row_values));
-        corpus_results.push(results);
     }
+
     table.add_row(
         std::iter::once(String::from("sum of all results"))
             .chain(sum.iter().map(|s| s.to_string())),
@@ -195,6 +200,8 @@ fn main() {
             .chain(sum_compressed.iter().map(|s| s.to_string())),
     );
     println!("{table}");
+
+    let temp_dir = std::env::temp_dir();
 
     let csv = std::iter::once(table.header().unwrap())
         .chain(table.row_iter())
@@ -207,13 +214,13 @@ fn main() {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    std::fs::write("/tmp/out.csv", csv).unwrap();
+    std::fs::write(temp_dir.join("out.csv"), csv).unwrap();
 
     let out_file = std::fs::OpenOptions::new()
         .create(true)
         .truncate(true)
         .write(true)
-        .open("/tmp/out.txt")
+        .open(temp_dir.join("out.txt"))
         .unwrap();
     let mut out_writer = BufWriter::new(out_file);
     for (entry, results) in corpus_files.iter().zip(corpus_results.iter()) {
